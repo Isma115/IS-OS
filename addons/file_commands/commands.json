@@ -1,0 +1,55 @@
+{
+  "commands": [
+    {
+      "id": "read_file",
+      "title": "Leer archivo",
+      "description": "Lee un archivo de texto y muestra su contenido.",
+      "parameters": [
+        {"name": "archivo", "label": "archivo", "required": true, "type": "file"}
+      ],
+      "examples": [
+        "leer archivo [archivo]",
+        "lee archivo [archivo]",
+        "mostrar archivo [archivo]",
+        "muestra archivo [archivo]",
+        "ver archivo [archivo]",
+        "visualizar archivo [archivo]",
+        "abre y lee [archivo]"
+      ]
+    },
+    {
+      "id": "open_file",
+      "title": "Abrir archivo",
+      "description": "Abre un archivo con la aplicacion por defecto.",
+      "parameters": [
+        {"name": "archivo", "label": "archivo", "required": true, "type": "file"}
+      ],
+      "examples": [
+        "abrir archivo [archivo]",
+        "abre archivo [archivo]",
+        "abrir fichero [archivo]",
+        "abre fichero [archivo]",
+        "lanzar archivo [archivo]",
+        "ejecutar archivo [archivo]",
+        "abrir con aplicacion por defecto [archivo]"
+      ]
+    },
+    {
+      "id": "open_directory",
+      "title": "Abrir directorio",
+      "description": "Abre un directorio con el explorador de archivos.",
+      "parameters": [
+        {"name": "directorio", "label": "directorio", "required": true, "type": "directory"}
+      ],
+      "examples": [
+        "abrir directorio [directorio]",
+        "abre directorio [directorio]",
+        "abrir carpeta [directorio]",
+        "abre carpeta [directorio]",
+        "mostrar carpeta [directorio]",
+        "ver carpeta [directorio]",
+        "explorar directorio [directorio]"
+      ]
+    }
+  ]
+}

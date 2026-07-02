@@ -1,0 +1,42 @@
+{
+  "commands": [
+    {
+      "id": "open_application",
+      "title": "Abrir aplicacion",
+      "description": "Abre una aplicacion por nombre o ruta.",
+      "parameters": [
+        {"name": "aplicacion", "label": "aplicacion", "required": true}
+      ],
+      "examples": [
+        "abrir aplicacion [aplicacion]",
+        "abrir aplicación [aplicacion]",
+        "abre aplicacion [aplicacion]",
+        "abre aplicación [aplicacion]",
+        "abrir app [aplicacion]",
+        "abre app [aplicacion]",
+        "lanzar aplicacion [aplicacion]",
+        "ejecutar aplicacion [aplicacion]",
+        "iniciar aplicacion [aplicacion]"
+      ]
+    },
+    {
+      "id": "close_application",
+      "title": "Cerrar aplicacion",
+      "description": "Cierra una aplicacion que se este ejecutando.",
+      "parameters": [
+        {"name": "aplicacion", "label": "aplicacion", "required": true}
+      ],
+      "examples": [
+        "cerrar aplicacion [aplicacion]",
+        "cerrar aplicación [aplicacion]",
+        "cierra aplicacion [aplicacion]",
+        "cierra aplicación [aplicacion]",
+        "cerrar app [aplicacion]",
+        "cierra app [aplicacion]",
+        "salir de aplicacion [aplicacion]",
+        "terminar aplicacion [aplicacion]",
+        "finalizar aplicacion [aplicacion]"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "id": "file_commands",
+  "name": "Comandos de archivos",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}

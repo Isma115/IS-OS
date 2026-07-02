@@ -1,0 +1,50 @@
+{
+  "commands": [
+    {
+      "id": "add_favorite_path",
+      "title": "Añadir ruta preferida",
+      "description": "Guarda una ruta con uno o varios alias.",
+      "parameters": [
+        {"name": "ruta", "label": "ruta", "required": true, "type": "path"},
+        {"name": "alias", "label": "alias", "required": true}
+      ],
+      "examples": [
+        "añadir ruta preferida",
+        "añadir ruta",
+        "añadir archivo preferido",
+        "añadir directorio preferido",
+        "añadir ruta preferida [ruta] como [alias]",
+        "guardar ruta preferida [ruta] como [alias]",
+        "guardar ruta",
+        "guardar ruta [ruta] como [alias]",
+        "crear ruta favorita [ruta] como [alias]"
+      ]
+    },
+    {
+      "id": "delete_favorite_path",
+      "title": "Eliminar ruta preferida",
+      "description": "Elimina una ruta preferida por id, ruta o alias.",
+      "parameters": [
+        {"name": "alias", "label": "alias", "required": true}
+      ],
+      "examples": [
+        "eliminar ruta preferida [alias]",
+        "borrar ruta preferida [alias]",
+        "quitar ruta preferida [alias]",
+        "eliminar ruta favorita [alias]"
+      ]
+    },
+    {
+      "id": "list_favorite_paths",
+      "title": "Listar rutas preferidas",
+      "description": "Muestra las rutas preferidas guardadas.",
+      "parameters": [],
+      "examples": [
+        "listar rutas preferidas",
+        "ver rutas preferidas",
+        "mostrar rutas preferidas",
+        "listar rutas favoritas"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "id": "favorite_paths",
+  "name": "Rutas preferidas",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}
