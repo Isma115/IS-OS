@@ -116,3 +116,4 @@ La app principal pasa servicios compartidos en `context`, como `favorite_paths`,
 
 El nucleo detecta automaticamente los addons al arrancar.
 # IS-OS
+# IS-OS
