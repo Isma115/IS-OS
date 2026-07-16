@@ -1,0 +1,23 @@
+{
+  "commands": [
+    {
+      "id": "capture_knowledge_image",
+      "title": "Capturar imagen para conocimiento",
+      "description": "Oculta IS-OS, permite seleccionar un área de pantalla y guarda la imagen con un nombre en la base de conocimiento.",
+      "parameters": [],
+      "examples": [
+        "capturar imagen",
+        "capturar pantalla",
+        "captura conocimiento",
+        "añadir imagen conocimiento"
+      ],
+      "aliases": [
+        "guardar captura",
+        "crear captura",
+        "captura de pantalla",
+        "registrar imagen",
+        "añadir captura a conocimiento"
+      ]
+    }
+  ]
+}

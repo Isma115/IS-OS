@@ -11,6 +11,8 @@ def execute(command_id, parameters, raw_text, context):
     if command_id == "open_application":
         resolved = _resolve_application(application, context)
         open_application(resolved)
+        if Path(resolved).is_file() and Path(resolved).suffix.lower() == ".py":
+            return f"Fichero Python ejecutado: {resolved}"
         return f"Aplicacion abierta: {resolved}"
 
     if command_id == "close_application":
@@ -28,7 +30,9 @@ def suggest(command_id, parameters, raw_text, context):
         query = parameters.get("aplicacion", "").strip()
         if Path(query).expanduser().exists():
             return []
-        return _suggest_from_index(index, query)
+        suggestions = _suggest_from_favorites(getattr(context, "favorite_paths", None), query)
+        suggestions.extend(_suggest_from_index(index, query))
+        return suggestions[:6]
 
     if command_id == "close_application":
         index = getattr(context, "running_application_index", None)
@@ -56,10 +60,32 @@ def _suggest_from_index(index, query: str):
     ]
 
 
+def _suggest_from_favorites(store, query: str):
+    if store is None or not query:
+        return []
+
+    return [
+        ParameterSuggestion(
+            parameter="aplicacion",
+            value=match.path,
+            label=Path(match.path).name or match.path,
+            description=match.path,
+            score=match.score,
+        )
+        for match in store.match_referenced_paths(query, limit=6, min_score=0.45)
+    ]
+
+
 def _resolve_application(application: str, context) -> str:
     path = Path(application).expanduser()
     if path.exists():
         return str(path)
+
+    store = getattr(context, "favorite_paths", None)
+    if store is not None:
+        match = store.best_referenced_path(application, min_score=0.72)
+        if match is not None:
+            return match.path
 
     index = getattr(context, "application_index", None)
     if index is None:

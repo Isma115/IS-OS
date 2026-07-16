@@ -1,0 +1,6 @@
+{
+  "id": "global_python_scripts",
+  "name": "Scripts Python integrados",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}

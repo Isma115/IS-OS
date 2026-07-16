@@ -29,10 +29,16 @@ class CommandDefinition:
     description: str
     examples: tuple[str, ...]
     parameters: tuple[ParameterDefinition, ...] = ()
+    aliases: tuple[str, ...] = ()
 
     @property
     def full_id(self) -> str:
         return f"{self.addon_id}.{self.command_id}"
+
+    @property
+    def invocation_patterns(self) -> tuple[str, ...]:
+        """Return canonical examples and alternative phrases in declaration order."""
+        return tuple(dict.fromkeys((*self.examples, *self.aliases)))
 
 
 @dataclass(frozen=True)
@@ -58,6 +64,9 @@ class ExecutionContext:
     favorite_paths: Any = None
     application_index: Any = None
     running_application_index: Any = None
+    automation_service: Any = None
+    automation_editor: Any = None
+    root_window: Any = None
 
 
 @dataclass(frozen=True)

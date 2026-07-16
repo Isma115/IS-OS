@@ -7,6 +7,8 @@ import platform
 import re
 import unicodedata
 
+from .search_service import get_search_service
+
 
 @dataclass(frozen=True)
 class ApplicationCandidate:
@@ -110,19 +112,16 @@ def _scan_applications() -> list[ApplicationCandidate]:
         Path.home() / "Applications",
     ]
     applications: dict[str, ApplicationCandidate] = {}
-    for root in roots:
-        if not root.exists():
+    for path in get_search_service().applications(roots):
+        real_path = str(path)
+        if real_path in applications:
             continue
-        for path in _iter_apps(root):
-            real_path = str(path)
-            if real_path in applications:
-                continue
-            name = path.stem
-            applications[real_path] = ApplicationCandidate(
-                name=name,
-                path=real_path,
-                aliases=tuple(_aliases_for_name(name)),
-            )
+        name = path.stem
+        applications[real_path] = ApplicationCandidate(
+            name=name,
+            path=real_path,
+            aliases=tuple(_aliases_for_name(name)),
+        )
     return list(applications.values())
 
 
@@ -158,19 +157,6 @@ def _scan_running_applications() -> list[ApplicationCandidate]:
             aliases=tuple(_aliases_for_name(name)),
         )
     return list(applications.values())
-
-
-def _iter_apps(root: Path):
-    try:
-        for child in root.iterdir():
-            if not child.is_dir():
-                continue
-            if child.suffix == ".app":
-                yield child
-                continue
-            yield from _iter_apps(child)
-    except OSError:
-        return
 
 
 def _aliases_for_name(name: str) -> list[str]:

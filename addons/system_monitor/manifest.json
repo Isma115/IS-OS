@@ -1,0 +1,6 @@
+{
+  "id": "system_monitor",
+  "name": "Diagnostico de ejecucion",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}

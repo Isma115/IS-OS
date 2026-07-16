@@ -1,0 +1,1 @@
+"""Declaraciones tools."""

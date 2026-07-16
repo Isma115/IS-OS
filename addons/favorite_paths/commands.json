@@ -18,6 +18,12 @@
         "guardar ruta",
         "guardar ruta [ruta] como [alias]",
         "crear ruta favorita [ruta] como [alias]"
+      ],
+      "aliases": [
+        "nueva ruta favorita",
+        "agregar ruta preferida [ruta] como [alias]",
+        "hacer favorita la ruta [ruta] como [alias]",
+        "ruta favorita [ruta] alias [alias]"
       ]
     },
     {
@@ -32,6 +38,12 @@
         "borrar ruta preferida [alias]",
         "quitar ruta preferida [alias]",
         "eliminar ruta favorita [alias]"
+      ],
+      "aliases": [
+        "eliminar favorito [alias]",
+        "borrar ruta favorita [alias]",
+        "quitar favorito [alias]",
+        "olvidar ruta [alias]"
       ]
     },
     {
@@ -44,6 +56,12 @@
         "ver rutas preferidas",
         "mostrar rutas preferidas",
         "listar rutas favoritas"
+      ],
+      "aliases": [
+        "ver rutas favoritas",
+        "mostrar rutas favoritas",
+        "mis rutas favoritas",
+        "rutas preferidas"
       ]
     }
   ]

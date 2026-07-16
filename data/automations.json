@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "automations": [
+    {
+      "name": "abrir_gestor_equipos",
+      "description": "Abre IS-OS en localhost:5400, inicia sesión y entra en Gestor de Equipos mediante referencias visuales.",
+      "initial_delay": 2.0,
+      "steps": [
+        {
+          "type": "command",
+          "command_id": "web_commands.open_url",
+          "parameters": {
+            "url": "http://localhost:5400"
+          }
+        },
+        {
+          "type": "wait",
+          "seconds": 4.0
+        },
+        {
+          "type": "image_click",
+          "image_id": "boton-iniciar-sesion",
+          "confidence": 0.5,
+          "button": "left",
+          "clicks": 1
+        },
+        {
+          "type": "wait",
+          "seconds": 4.0
+        },
+        {
+          "type": "image_click",
+          "image_id": "gestor-de-equipos",
+          "confidence": 0.5,
+          "button": "left",
+          "clicks": 1
+        }
+      ]
+    },
+    {
+      "name": "ejemplo_busqueda_is_os",
+      "description": "Ejemplo seguro: espera dos segundos y reutiliza el comando de búsqueda de IS-OS.",
+      "initial_delay": 2,
+      "steps": [
+        {
+          "type": "command",
+          "command_id": "web_commands.search_google",
+          "parameters": {
+            "busqueda": "IS-OS automatismos"
+          }
+        },
+        {
+          "type": "wait",
+          "seconds": 1
+        }
+      ]
+    }
+  ]
+}

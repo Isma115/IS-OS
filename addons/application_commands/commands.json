@@ -3,7 +3,7 @@
     {
       "id": "open_application",
       "title": "Abrir aplicacion",
-      "description": "Abre una aplicacion por nombre o ruta.",
+      "description": "Abre una aplicacion por nombre o ruta, o ejecuta un fichero Python .py.",
       "parameters": [
         {"name": "aplicacion", "label": "aplicacion", "required": true}
       ],
@@ -12,11 +12,18 @@
         "abrir aplicación [aplicacion]",
         "abre aplicacion [aplicacion]",
         "abre aplicación [aplicacion]",
+        "app [aplicacion]",
         "abrir app [aplicacion]",
         "abre app [aplicacion]",
         "lanzar aplicacion [aplicacion]",
         "ejecutar aplicacion [aplicacion]",
         "iniciar aplicacion [aplicacion]"
+      ],
+      "aliases": [
+        "inicia la aplicacion [aplicacion]",
+        "ejecuta la app [aplicacion]",
+        "quiero abrir la app [aplicacion]",
+        "pon en marcha la aplicacion [aplicacion]"
       ]
     },
     {
@@ -36,6 +43,12 @@
         "salir de aplicacion [aplicacion]",
         "terminar aplicacion [aplicacion]",
         "finalizar aplicacion [aplicacion]"
+      ],
+      "aliases": [
+        "cierra la aplicacion [aplicacion]",
+        "detener aplicacion [aplicacion]",
+        "salir de la app [aplicacion]",
+        "apagar aplicacion [aplicacion]"
       ]
     }
   ]

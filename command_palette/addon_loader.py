@@ -7,6 +7,7 @@ from types import ModuleType
 from typing import Iterable
 
 from .models import CommandDefinition, LoadedCommand, ParameterDefinition
+from .search_service import get_search_service
 
 
 class AddonLoadError(Exception):
@@ -18,7 +19,7 @@ def load_addons(addons_dir: Path) -> tuple[list[LoadedCommand], list[str]]:
     errors: list[str] = []
     addons_dir.mkdir(parents=True, exist_ok=True)
 
-    for addon_dir in sorted(path for path in addons_dir.iterdir() if path.is_dir()):
+    for addon_dir in get_search_service().addon_dirs(addons_dir):
         try:
             commands.extend(load_addon(addon_dir))
         except Exception as exc:  # Keep other addons available if one is broken.
@@ -57,9 +58,10 @@ def load_addon(addon_dir: Path) -> list[LoadedCommand]:
     for item in _require_list(commands_data, "commands", commands_path):
         command_id = _require_str(item, "id", commands_path)
         title = _require_str(item, "title", commands_path)
-        examples = tuple(_require_text_value(value, "example", commands_path) for value in item.get("examples", []))
+        examples = _load_invocation_patterns(item, "examples", commands_path)
         if not examples:
             raise AddonLoadError(f"comando {command_id!r} no declara examples")
+        aliases = _load_invocation_patterns(item, "aliases", commands_path)
 
         params = tuple(_load_parameters(item.get("parameters", []), commands_path))
         definition = CommandDefinition(
@@ -69,10 +71,18 @@ def load_addon(addon_dir: Path) -> list[LoadedCommand]:
             description=str(item.get("description", "")),
             examples=examples,
             parameters=params,
+            aliases=aliases,
         )
         loaded.append(LoadedCommand(definition=definition, handler=execute, addon_dir=addon_dir, suggester=suggest))
 
     return loaded
+
+
+def _load_invocation_patterns(item: dict, key: str, source: Path) -> tuple[str, ...]:
+    raw = item.get(key, [])
+    if not isinstance(raw, list):
+        raise AddonLoadError(f"{source}: {key} debe ser una lista")
+    return tuple(_require_text_value(value, key[:-1], source) for value in raw)
 
 
 def _load_parameters(raw: object, source: Path) -> Iterable[ParameterDefinition]:

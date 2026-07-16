@@ -1,0 +1,29 @@
+{
+  "commands": [
+    {
+      "id": "execution_diagnostics",
+      "title": "Diagnostico de ejecucion",
+      "description": "Abre un monitor simplificado de CPU, RAM, GPU y procesos en ejecucion.",
+      "parameters": [],
+      "examples": [
+        "diagnostico ejecucion",
+        "diagnostico de ejecucion",
+        "diagnosticar ejecucion",
+        "monitor de ejecucion",
+        "monitor del sistema",
+        "monitor de sistema",
+        "ver procesos",
+        "analizar procesos",
+        "analisis de aplicaciones",
+        "rendimiento del sistema"
+      ],
+      "aliases": [
+        "abrir monitor del sistema",
+        "diagnosticar el sistema",
+        "estado del sistema",
+        "ver rendimiento",
+        "comprobar cpu y ram"
+      ]
+    }
+  ]
+}

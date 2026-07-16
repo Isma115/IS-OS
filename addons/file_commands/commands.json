@@ -1,6 +1,26 @@
 {
   "commands": [
     {
+      "id": "create_txt",
+      "title": "Crear txt",
+      "description": "Abre una ventana para escribir y guardar un archivo txt.",
+      "parameters": [],
+      "examples": [
+        "crear txt",
+        "crear fichero txt",
+        "crear archivo txt",
+        "nuevo txt",
+        "nuevo fichero txt",
+        "nuevo archivo txt"
+      ],
+      "aliases": [
+        "crear documento de texto",
+        "nuevo documento de texto",
+        "hacer archivo txt",
+        "escribir txt"
+      ]
+    },
+    {
       "id": "read_file",
       "title": "Leer archivo",
       "description": "Lee un archivo de texto y muestra su contenido.",
@@ -15,6 +35,12 @@
         "ver archivo [archivo]",
         "visualizar archivo [archivo]",
         "abre y lee [archivo]"
+      ],
+      "aliases": [
+        "leer fichero [archivo]",
+        "ver contenido de archivo [archivo]",
+        "mostrar contenido de fichero [archivo]",
+        "consultar archivo [archivo]"
       ]
     },
     {
@@ -32,6 +58,34 @@
         "lanzar archivo [archivo]",
         "ejecutar archivo [archivo]",
         "abrir con aplicacion por defecto [archivo]"
+      ],
+      "aliases": [
+        "abrir el archivo [archivo]",
+        "abrir documento [archivo]",
+        "abrir el fichero [archivo]",
+        "abrir archivo con programa predeterminado [archivo]"
+      ]
+    },
+    {
+      "id": "find_file",
+      "title": "Buscar archivo",
+      "description": "Busca un archivo dentro de las rutas preferidas y lo abre.",
+      "parameters": [
+        {"name": "archivo", "label": "archivo", "required": true}
+      ],
+      "examples": [
+        "buscar archivo [archivo]",
+        "busca archivo [archivo]",
+        "encontrar archivo [archivo]",
+        "localizar archivo [archivo]",
+        "abrir archivo favorito [archivo]"
+      ],
+      "aliases": [
+        "busca el archivo [archivo]",
+        "encuentra archivo [archivo]",
+        "localiza fichero [archivo]",
+        "buscar fichero [archivo]",
+        "encontrar fichero [archivo]"
       ]
     },
     {
@@ -49,6 +103,13 @@
         "mostrar carpeta [directorio]",
         "ver carpeta [directorio]",
         "explorar directorio [directorio]"
+      ],
+      "aliases": [
+        "abrir el directorio [directorio]",
+        "entrar en carpeta [directorio]",
+        "ir a carpeta [directorio]",
+        "explorar carpeta [directorio]",
+        "mostrar directorio [directorio]"
       ]
     }
   ]

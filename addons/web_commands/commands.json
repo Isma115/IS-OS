@@ -1,0 +1,129 @@
+{
+  "commands": [
+    {
+      "id": "search_google",
+      "title": "Buscar Google",
+      "description": "Busca un texto en Google usando Chrome si esta instalado o el navegador por defecto.",
+      "parameters": [
+        {"name": "busqueda", "label": "busqueda", "required": true}
+      ],
+      "examples": [
+        "buscar google [busqueda]",
+        "busca google [busqueda]",
+        "buscar en google [busqueda]",
+        "busca en google [busqueda]",
+        "google [busqueda]",
+        "buscar internet [busqueda]",
+        "buscar web [busqueda]"
+      ],
+      "aliases": [
+        "googlear [busqueda]",
+        "consultar google [busqueda]",
+        "en google buscar [busqueda]",
+        "buscar por internet [busqueda]"
+      ]
+    },
+    {
+      "id": "search_youtube",
+      "title": "Buscar YouTube",
+      "description": "Busca un texto en YouTube.",
+      "parameters": [
+        {"name": "busqueda", "label": "busqueda", "required": true}
+      ],
+      "examples": [
+        "buscar youtube [busqueda]",
+        "busca youtube [busqueda]",
+        "youtube [busqueda]",
+        "buscar en youtube [busqueda]"
+      ],
+      "aliases": [
+        "buscar videos [busqueda]",
+        "consultar youtube [busqueda]",
+        "en youtube buscar [busqueda]",
+        "encontrar en youtube [busqueda]"
+      ]
+    },
+    {
+      "id": "search_github",
+      "title": "Buscar GitHub",
+      "description": "Busca un texto en GitHub.",
+      "parameters": [
+        {"name": "busqueda", "label": "busqueda", "required": true}
+      ],
+      "examples": [
+        "buscar github [busqueda]",
+        "busca github [busqueda]",
+        "github [busqueda]",
+        "buscar en github [busqueda]"
+      ],
+      "aliases": [
+        "consultar github [busqueda]",
+        "en github buscar [busqueda]",
+        "buscar codigo en github [busqueda]",
+        "encontrar repositorio [busqueda]"
+      ]
+    },
+    {
+      "id": "search_stackoverflow",
+      "title": "Buscar StackOverflow",
+      "description": "Busca un texto en StackOverflow.",
+      "parameters": [
+        {"name": "busqueda", "label": "busqueda", "required": true}
+      ],
+      "examples": [
+        "buscar stackoverflow [busqueda]",
+        "busca stackoverflow [busqueda]",
+        "stackoverflow [busqueda]",
+        "buscar en stackoverflow [busqueda]",
+        "buscar stack overflow [busqueda]"
+      ],
+      "aliases": [
+        "consultar stackoverflow [busqueda]",
+        "en stackoverflow buscar [busqueda]",
+        "buscar respuesta tecnica [busqueda]",
+        "buscar en stack overflow [busqueda]"
+      ]
+    },
+    {
+      "id": "open_url",
+      "title": "Abrir URL",
+      "description": "Abre una URL en Chrome si esta instalado o en el navegador por defecto.",
+      "parameters": [
+        {"name": "url", "label": "url", "required": true}
+      ],
+      "examples": [
+        "abrir url [url]",
+        "abre url [url]",
+        "abrir enlace [url]",
+        "abre enlace [url]",
+        "ir a [url]"
+      ],
+      "aliases": [
+        "navegar a [url]",
+        "visitar [url]",
+        "ir al enlace [url]",
+        "url [url]"
+      ]
+    },
+    {
+      "id": "translate_text",
+      "title": "Traducir texto",
+      "description": "Abre Google Translate con el texto indicado.",
+      "parameters": [
+        {"name": "texto", "label": "texto", "required": true}
+      ],
+      "examples": [
+        "traducir [texto]",
+        "traduce [texto]",
+        "traducir texto [texto]",
+        "translate [texto]"
+      ],
+      "aliases": [
+        "traduccion [texto]",
+        "pasar a otro idioma [texto]",
+        "traductor [texto]",
+        "traduceme [texto]"
+      ]
+    }
+  ]
+}

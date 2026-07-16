@@ -1,0 +1,6 @@
+{
+  "id": "automation_commands",
+  "name": "Automatismos",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}

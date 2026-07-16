@@ -1,18 +1,21 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from command_palette.addon_loader import load_addons
 from command_palette.applications import ApplicationCandidate, ApplicationIndex
 from command_palette.favorites import FavoritePathStore
+from command_palette.history import CommandHistoryStore
 from command_palette.matcher import CommandMatcher
-from command_palette.models import ExecutionContext
-from command_palette.ui import SuggestionRow, _format_suggestion_row_text, _path_kind_from_query
+from command_palette.models import CommandDefinition, CommandMatch, ExecutionContext, LoadedCommand, ParameterDefinition
+from command_palette.ui import FloatingCommandWindow, SuggestionRow, _format_suggestion_row_text, _path_kind_from_query
 from addons.application_commands.handler import (
     _resolve_application,
     _resolve_running_application,
     suggest as suggest_applications,
 )
+from addons.file_commands.handler import suggest as suggest_files
 
 
 class CommandMatcherTest(unittest.TestCase):
@@ -23,7 +26,32 @@ class CommandMatcherTest(unittest.TestCase):
 
     def test_addons_load(self):
         self.assertEqual(self.errors, [])
-        self.assertEqual(len(self.commands), 8)
+        self.assertEqual(len(self.commands), 28)
+
+    def test_execution_diagnostics_match(self):
+        result = self.matcher.search("diagnostico ejecucion", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "system_monitor.execution_diagnostics")
+        self.assertEqual(result.parameters, {})
+
+    def test_automation_commands_match(self):
+        self.assertEqual(
+            self.matcher.search("venauto", limit=1)[0].command.definition.full_id,
+            "automation_commands.open_automations",
+        )
+        result = self.matcher.search("auto ejemplo_busqueda_is_os", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "automation_commands.run_automation")
+        self.assertEqual(result.parameters, {"automatismo": "ejemplo_busqueda_is_os"})
+
+    def test_knowledge_capture_command_match(self):
+        self.assertEqual(
+            self.matcher.search("capturar imagen", limit=1)[0].command.definition.full_id,
+            "knowledge_commands.capture_knowledge_image",
+        )
+
+    def test_create_txt_match(self):
+        result = self.matcher.search("crear txt", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "file_commands.create_txt")
+        self.assertEqual(result.parameters, {})
 
     def test_application_command_loads_suggester(self):
         command = next(item for item in self.commands if item.definition.full_id == "application_commands.open_application")
@@ -39,10 +67,55 @@ class CommandMatcherTest(unittest.TestCase):
         self.assertEqual(result.command.definition.full_id, "application_commands.open_application")
         self.assertEqual(result.parameters, {"aplicacion": "Safari"})
 
+    def test_short_app_command_extracts_parameter(self):
+        result = self.matcher.search("app Safari", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "application_commands.open_application")
+        self.assertEqual(result.parameters, {"aplicacion": "Safari"})
+
     def test_close_application_match_extracts_parameter(self):
         result = self.matcher.search("cerrar app Safari", limit=1)[0]
         self.assertEqual(result.command.definition.full_id, "application_commands.close_application")
         self.assertEqual(result.parameters, {"aplicacion": "Safari"})
+
+    def test_lock_screen_match(self):
+        result = self.matcher.search("bloquea pantalla", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "system_commands.lock_screen")
+        self.assertEqual(result.parameters, {})
+
+    def test_google_search_match_extracts_query(self):
+        result = self.matcher.search("buscar google python tkinter", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "web_commands.search_google")
+        self.assertEqual(result.parameters, {"busqueda": "python tkinter"})
+
+    def test_youtube_search_match_extracts_query(self):
+        result = self.matcher.search("buscar youtube python tkinter", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "web_commands.search_youtube")
+        self.assertEqual(result.parameters, {"busqueda": "python tkinter"})
+
+    def test_open_url_match_extracts_url(self):
+        result = self.matcher.search("abrir url example.com", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "web_commands.open_url")
+        self.assertEqual(result.parameters, {"url": "example.com"})
+
+    def test_clipboard_copy_path_match_extracts_parameter(self):
+        result = self.matcher.search("copiar ruta README.md", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "clipboard_commands.copy_path")
+        self.assertEqual(result.parameters, {"ruta": "README.md"})
+
+    def test_clipboard_read_match(self):
+        result = self.matcher.search("leer portapapeles", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "clipboard_commands.read_clipboard")
+        self.assertEqual(result.parameters, {})
+
+    def test_find_file_match_extracts_query(self):
+        result = self.matcher.search("buscar archivo resumen enero", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "file_commands.find_file")
+        self.assertEqual(result.parameters, {"archivo": "resumen enero"})
+
+    def test_empty_trash_match(self):
+        result = self.matcher.search("vaciar papelera", limit=1)[0]
+        self.assertEqual(result.command.definition.full_id, "system_commands.empty_trash")
+        self.assertEqual(result.parameters, {})
 
     def test_directory_synonym_match_extracts_parameter(self):
         result = self.matcher.search("abre carpeta .", limit=1)[0]
@@ -68,6 +141,24 @@ class CommandMatcherTest(unittest.TestCase):
 
 
 class FavoritePathStoreTest(unittest.TestCase):
+    def test_ensure_standard_directories_adds_existing_user_folders(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            home = Path(tmpdir)
+            for name in ("Downloads", "Documents", "Desktop", "Pictures", "Music"):
+                (home / name).mkdir()
+            storage = home / "favorites.json"
+            store = FavoritePathStore(storage)
+
+            added = store.ensure_standard_directories(home)
+
+            self.assertEqual({item.name for item in added}, {"Downloads", "Documents", "Desktop", "Pictures", "Music"})
+            self.assertEqual(len(store.list()), 5)
+            self.assertEqual(len(store.ensure_standard_directories(home)), 0)
+            self.assertEqual(
+                store.best_match("descargas", kind="directory").path,
+                str((home / "Downloads").resolve()),
+            )
+
     def test_add_match_and_delete_favorite_path(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             storage = Path(tmpdir) / "favorite_paths.json"
@@ -90,6 +181,40 @@ class FavoritePathStoreTest(unittest.TestCase):
         self.assertEqual(_path_kind_from_query("añadir fichero preferido"), "file")
         self.assertEqual(_path_kind_from_query("añadir directorio preferido"), "directory")
         self.assertEqual(_path_kind_from_query("añadir carpeta preferida"), "directory")
+
+    def test_directory_favorite_matches_files_inside_it(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            storage = Path(tmpdir) / "favorite_paths.json"
+            root = Path(tmpdir) / "proyecto"
+            reports = root / "reportes"
+            reports.mkdir(parents=True)
+            target = reports / "resumen_enero.txt"
+            target.write_text("ok", encoding="utf-8")
+
+            store = FavoritePathStore(storage)
+            store.add(root, ["proyecto"], kind="directory")
+
+            by_name = store.best_referenced_path("enero", kind="file")
+            self.assertIsNotNone(by_name)
+            self.assertEqual(by_name.path, str(target.resolve()))
+
+            by_relative_path = store.best_referenced_path("reportes/resumen", kind="file")
+            self.assertIsNotNone(by_relative_path)
+            self.assertEqual(by_relative_path.path, str(target.resolve()))
+
+    def test_directory_favorite_matches_directories_inside_it(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            storage = Path(tmpdir) / "favorite_paths.json"
+            root = Path(tmpdir) / "proyecto"
+            target = root / "documentacion"
+            target.mkdir(parents=True)
+
+            store = FavoritePathStore(storage)
+            store.add(root, ["proyecto"], kind="directory")
+
+            match = store.best_referenced_path("document", kind="directory")
+            self.assertIsNotNone(match)
+            self.assertEqual(match.path, str(target.resolve()))
 
 
 class ApplicationSuggestionTest(unittest.TestCase):
@@ -117,6 +242,42 @@ class ApplicationSuggestionTest(unittest.TestCase):
         self.assertEqual(suggestions[0].value, "/Applications/Safari.app")
         self.assertEqual(_resolve_application("saf", context), "/Applications/Safari.app")
 
+    def test_application_command_resolves_python_file_inside_favorite_directory(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            storage = Path(tmpdir) / "favorite_paths.json"
+            root = Path(tmpdir) / "Programita 2"
+            root.mkdir()
+            script = root / "main.py"
+            script.write_text("print('ok')", encoding="utf-8")
+
+            store = FavoritePathStore(storage)
+            store.add(root, ["Programita 2", "programita2"], kind="directory")
+            context = ExecutionContext(
+                app_root=Path.cwd(),
+                addon_dir=Path.cwd(),
+                favorite_paths=store,
+            )
+
+            self.assertEqual(_resolve_application("programita2/main.py", context), str(script.resolve()))
+            suggestions = suggest_applications(
+                "open_application",
+                {"aplicacion": "programita2/main"},
+                "abrir aplicación programita2/main",
+                context,
+            )
+            self.assertEqual(suggestions[0].value, str(script.resolve()))
+
+    def test_open_application_executes_python_file_with_current_interpreter(self):
+        from command_palette.platform_actions import open_application
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            script = Path(tmpdir) / "main.py"
+            script.write_text("print('ok')", encoding="utf-8")
+            with patch("command_palette.platform_actions.run_python_file") as run_python:
+                open_application(str(script))
+
+            run_python.assert_called_once_with(script)
+
     def test_close_application_addon_uses_running_application_index(self):
         running_index = ApplicationIndex()
         running_index._loaded = True
@@ -128,6 +289,255 @@ class ApplicationSuggestionTest(unittest.TestCase):
         suggestions = suggest_applications("close_application", {"aplicacion": "saf"}, "cerrar app saf", context)
         self.assertEqual(suggestions[0].value, "/Applications/Safari.app")
         self.assertEqual(_resolve_running_application("saf", context), "/Applications/Safari.app")
+
+
+class FileSuggestionTest(unittest.TestCase):
+    def test_find_file_addon_suggests_from_favorite_paths(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            storage = Path(tmpdir) / "favorite_paths.json"
+            root = Path(tmpdir) / "proyecto"
+            root.mkdir()
+            target = root / "resumen_enero.txt"
+            target.write_text("ok", encoding="utf-8")
+
+            store = FavoritePathStore(storage)
+            store.add(root, ["proyecto"], kind="directory")
+            context = ExecutionContext(app_root=Path.cwd(), addon_dir=Path.cwd(), favorite_paths=store)
+
+            suggestions = suggest_files("find_file", {"archivo": "enero"}, "buscar archivo enero", context)
+
+            self.assertEqual(suggestions[0].value, str(target.resolve()))
+
+
+class DeferredEnterExecutionTest(unittest.TestCase):
+    def test_suggestion_row_infers_path_from_favorite_directory(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            storage = Path(tmpdir) / "favorite_paths.json"
+            root = Path(tmpdir) / "proyecto"
+            root.mkdir()
+            target = root / "resumen_enero.txt"
+            target.write_text("ok", encoding="utf-8")
+
+            store = FavoritePathStore(storage)
+            store.add(root, ["proyecto"], kind="directory")
+
+            command = LoadedCommand(
+                definition=CommandDefinition(
+                    addon_id="test",
+                    command_id="read",
+                    title="Read",
+                    description="",
+                    examples=("leer archivo [archivo]",),
+                    parameters=(
+                        ParameterDefinition(name="archivo", label="archivo", kind="file"),
+                    ),
+                ),
+                handler=lambda command_id, parameters, raw_text, context: "ok",
+                addon_dir=Path.cwd(),
+            )
+            match = CommandMatch(command=command, score=0.9, example="leer archivo [archivo]", parameters={"archivo": "enero"})
+            window = FloatingCommandWindow.__new__(FloatingCommandWindow)
+            window.favorite_store = store
+            window._addon_parameter_suggestions = lambda match: []
+
+            rows = FloatingCommandWindow._build_suggestion_rows(window, [match])
+
+            self.assertEqual(rows[0].parameters["archivo"], str(target.resolve()))
+
+    def test_history_boost_ranks_frequent_command_first(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            history = CommandHistoryStore(Path(tmpdir) / "history.json")
+            for _ in range(4):
+                history.record("test.frequent", "frequent")
+
+            rare = LoadedCommand(
+                definition=CommandDefinition(
+                    addon_id="test",
+                    command_id="rare",
+                    title="Rare",
+                    description="",
+                    examples=("rare",),
+                ),
+                handler=lambda command_id, parameters, raw_text, context: "rare",
+                addon_dir=Path.cwd(),
+            )
+            frequent = LoadedCommand(
+                definition=CommandDefinition(
+                    addon_id="test",
+                    command_id="frequent",
+                    title="Frequent",
+                    description="",
+                    examples=("frequent",),
+                ),
+                handler=lambda command_id, parameters, raw_text, context: "frequent",
+                addon_dir=Path.cwd(),
+            )
+            rows_input = [
+                CommandMatch(command=rare, score=0.80, example="rare", parameters={}),
+                CommandMatch(command=frequent, score=0.74, example="frequent", parameters={}),
+            ]
+            window = FloatingCommandWindow.__new__(FloatingCommandWindow)
+            window.history_store = history
+            window._addon_parameter_suggestions = lambda match: []
+
+            rows = FloatingCommandWindow._build_suggestion_rows(window, rows_input)
+
+            self.assertEqual(rows[0].match.command.definition.full_id, "test.frequent")
+
+    def test_enter_with_pending_debounce_refreshes_before_execution(self):
+        executed: list[str] = []
+
+        def handler(command_id, parameters, raw_text, context):
+            executed.append(raw_text)
+            return "ok"
+
+        command = LoadedCommand(
+            definition=CommandDefinition(
+                addon_id="test",
+                command_id="run",
+                title="Run",
+                description="",
+                examples=("run",),
+            ),
+            handler=handler,
+            addon_dir=Path.cwd(),
+        )
+        match = CommandMatch(command=command, score=1.0, example="run", parameters={})
+        window = FloatingCommandWindow.__new__(FloatingCommandWindow)
+        window.root = _FakeRoot()
+        window.app_root = Path.cwd()
+        window.favorite_store = None
+        window.application_index = None
+        window.running_application_index = None
+        window.query_var = _FakeVar("run")
+        window.status_var = _FakeVar("")
+        window.matcher = _FakeMatcher(match)
+        window._debounce_after_id = "pending"
+        window._execute_after_refresh = False
+        window._suggestion_rows = []
+        window._suggestions = []
+        window._selected_index = 0
+        window._build_suggestion_rows = lambda matches: [SuggestionRow(matches[0], {}, 1.0)]
+        window._render_suggestions = lambda: None
+        window._set_output = lambda value: None
+        window._render_initial_status = lambda: None
+        window._clear_query_after_execution = lambda: None
+
+        result = FloatingCommandWindow._execute_selected(window)
+
+        self.assertEqual(result, "break")
+        self.assertEqual(window.root.cancelled, ["pending"])
+        self.assertEqual(executed, ["run"])
+
+    def test_click_executes_the_exact_suggestion_with_pending_debounce(self):
+        executed: list[str] = []
+
+        def command(name: str) -> LoadedCommand:
+            return LoadedCommand(
+                definition=CommandDefinition(
+                    addon_id="test",
+                    command_id=name,
+                    title=name.title(),
+                    description="",
+                    examples=(name,),
+                ),
+                handler=lambda command_id, parameters, raw_text, context: executed.append(command_id),
+                addon_dir=Path.cwd(),
+            )
+
+        first = command("first")
+        second = command("second")
+        window = FloatingCommandWindow.__new__(FloatingCommandWindow)
+        window.root = _FakeRoot()
+        window.app_root = Path.cwd()
+        window.favorite_store = None
+        window.application_index = None
+        window.running_application_index = None
+        window.query_var = _FakeVar("sec")
+        window.status_var = _FakeVar("")
+        window._debounce_after_id = "pending"
+        window._execute_after_refresh = False
+        window._suggestion_rows = [
+            SuggestionRow(CommandMatch(first, 0.9, "first", {}), {}, 0.9),
+            SuggestionRow(CommandMatch(second, 0.9, "second", {}), {}, 0.9),
+        ]
+        window._selected_index = 0
+        window._set_output = lambda value: None
+        window._render_initial_status = lambda: None
+        window._clear_query_after_execution = lambda: None
+
+        result = FloatingCommandWindow._select_and_execute(window, 1)
+
+        self.assertEqual(result, "break")
+        self.assertEqual(window.root.cancelled, ["pending"])
+        self.assertEqual(window._selected_index, 1)
+        self.assertEqual(executed, ["second"])
+
+    def test_click_executes_an_explicit_low_score_suggestion(self):
+        executed: list[str] = []
+        command = LoadedCommand(
+            definition=CommandDefinition(
+                addon_id="test",
+                command_id="low_score",
+                title="Low score",
+                description="",
+                examples=("low score",),
+            ),
+            handler=lambda command_id, parameters, raw_text, context: executed.append(command_id),
+            addon_dir=Path.cwd(),
+        )
+        window = FloatingCommandWindow.__new__(FloatingCommandWindow)
+        window.root = _FakeRoot()
+        window.app_root = Path.cwd()
+        window.favorite_store = None
+        window.application_index = None
+        window.running_application_index = None
+        window.query_var = _FakeVar("low")
+        window.status_var = _FakeVar("")
+        window._debounce_after_id = None
+        window._execute_after_refresh = False
+        window._suggestion_rows = [
+            SuggestionRow(CommandMatch(command, 0.30, "low score", {}), {}, 0.30),
+        ]
+        window._selected_index = 0
+        window._set_output = lambda value: None
+        window._render_initial_status = lambda: None
+        window._clear_query_after_execution = lambda: None
+
+        result = FloatingCommandWindow._select_and_execute(window, 0)
+
+        self.assertEqual(result, "break")
+        self.assertEqual(executed, ["low_score"])
+
+
+class _FakeRoot:
+    def __init__(self):
+        self.cancelled: list[str] = []
+
+    def after_cancel(self, after_id):
+        self.cancelled.append(after_id)
+
+    def after_idle(self, callback):
+        callback()
+
+
+class _FakeVar:
+    def __init__(self, value: str):
+        self.value = value
+
+    def get(self):
+        return self.value
+
+    def set(self, value: str):
+        self.value = value
+
+
+class _FakeMatcher:
+    def __init__(self, match: CommandMatch):
+        self.match = match
+
+    def search(self, query: str, limit: int = 6):
+        return [self.match]
 
 
 if __name__ == "__main__":

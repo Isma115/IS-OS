@@ -1,0 +1,64 @@
+{
+  "command_history": [
+    {
+      "command_id": "knowledge_commands.capture_knowledge_image",
+      "uses": 11,
+      "last_used": "2026-07-13T17:43:28.649923+00:00",
+      "last_query": "capturar imagen"
+    },
+    {
+      "command_id": "application_commands.open_application",
+      "uses": 10,
+      "last_used": "2026-07-16T14:36:29.771999+00:00",
+      "last_query": "app visual studio code"
+    },
+    {
+      "command_id": "automation_commands.run_automation",
+      "uses": 9,
+      "last_used": "2026-07-13T17:46:56.897900+00:00",
+      "last_query": "auto abrir_gestor_equipos"
+    },
+    {
+      "command_id": "automation_commands.open_automations",
+      "uses": 7,
+      "last_used": "2026-07-13T17:47:21.672871+00:00",
+      "last_query": "venauto"
+    },
+    {
+      "command_id": "file_commands.open_directory",
+      "uses": 5,
+      "last_used": "2026-07-14T07:28:11.391352+00:00",
+      "last_query": "abrir directorio hidrasmart-irrigation-app"
+    },
+    {
+      "command_id": "system_monitor.execution_diagnostics",
+      "uses": 4,
+      "last_used": "2026-07-14T15:13:23.335099+00:00",
+      "last_query": "diagnos"
+    },
+    {
+      "command_id": "global_python.consultas_muestra_bbdd_ia",
+      "uses": 2,
+      "last_used": "2026-07-16T11:22:13.488268+00:00",
+      "last_query": "Python muestra bbdd ia"
+    },
+    {
+      "command_id": "global_python.excel_excel_reader",
+      "uses": 1,
+      "last_used": "2026-07-16T10:29:23.080049+00:00",
+      "last_query": "python lector excel"
+    },
+    {
+      "command_id": "global_python.declaraciones_importar_declaraciones",
+      "uses": 1,
+      "last_used": "2026-07-16T10:29:06.335766+00:00",
+      "last_query": "Python importar declaraciones"
+    },
+    {
+      "command_id": "web_commands.open_url",
+      "uses": 1,
+      "last_used": "2026-07-07T10:28:22.328776+00:00",
+      "last_query": "ir a descargas"
+    }
+  ]
+}

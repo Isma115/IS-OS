@@ -1,0 +1,6 @@
+{
+  "id": "knowledge_commands",
+  "name": "Base de conocimiento",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}

@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "images": [
+    {
+      "id": "iniciar-sesion-irrigation",
+      "name": "iniciar sesion irrigation",
+      "filename": "images/iniciar-sesion-irrigation.png",
+      "captured_at": "2026-07-09T19:08:14.618720+00:00",
+      "region": {
+        "x": 1099,
+        "y": 645,
+        "width": 98,
+        "height": 31
+      }
+    },
+    {
+      "id": "campo-usuario",
+      "name": "campo-usuario",
+      "filename": "images/campo-usuario.png",
+      "captured_at": "2026-07-13T17:37:24.549426+00:00",
+      "region": {
+        "x": 933,
+        "y": 374,
+        "width": 139,
+        "height": 70
+      }
+    },
+    {
+      "id": "campo-contrasena",
+      "name": "campo-contrasena",
+      "filename": "images/campo-contrasena.png",
+      "captured_at": "2026-07-13T17:37:52.646949+00:00",
+      "region": {
+        "x": 930,
+        "y": 480,
+        "width": 150,
+        "height": 57
+      }
+    },
+    {
+      "id": "boton-iniciar-sesion",
+      "name": "boton-iniciar-sesion",
+      "filename": "images/boton-iniciar-sesion.png",
+      "captured_at": "2026-07-13T17:38:16.792632+00:00",
+      "region": {
+        "x": 1109,
+        "y": 652,
+        "width": 89,
+        "height": 22
+      }
+    },
+    {
+      "id": "gestor-de-equipos",
+      "name": "gestor-de-equipos",
+      "filename": "images/gestor-de-equipos.png",
+      "captured_at": "2026-07-13T17:38:46.633666+00:00",
+      "region": {
+        "x": 546,
+        "y": 302,
+        "width": 179,
+        "height": 104
+      }
+    },
+    {
+      "id": "campo-usuario",
+      "name": "campo-usuario",
+      "filename": "images/campo-usuario.png",
+      "captured_at": "2026-07-13T17:42:16.877987+00:00",
+      "region": {
+        "x": 932,
+        "y": 390,
+        "width": 124,
+        "height": 45
+      }
+    },
+    {
+      "id": "campo-usuario",
+      "name": "campo-usuario",
+      "filename": "images/campo-usuario.png",
+      "captured_at": "2026-07-13T17:42:44.016590+00:00",
+      "region": {
+        "x": 929,
+        "y": 384,
+        "width": 128,
+        "height": 49
+      }
+    },
+    {
+      "id": "campo-contrasena",
+      "name": "campo-contrasena",
+      "filename": "images/campo-contrasena.png",
+      "captured_at": "2026-07-13T17:42:58.048031+00:00",
+      "region": {
+        "x": 940,
+        "y": 488,
+        "width": 127,
+        "height": 38
+      }
+    },
+    {
+      "id": "campo-iniciar-sesion",
+      "name": "campo-iniciar-sesion",
+      "filename": "images/campo-iniciar-sesion.png",
+      "captured_at": "2026-07-13T17:43:13.469161+00:00",
+      "region": {
+        "x": 1113,
+        "y": 650,
+        "width": 90,
+        "height": 29
+      }
+    },
+    {
+      "id": "gestor-de-equipos",
+      "name": "gestor-de-equipos",
+      "filename": "images/gestor-de-equipos.png",
+      "captured_at": "2026-07-13T17:43:28.648730+00:00",
+      "region": {
+        "x": 555,
+        "y": 308,
+        "width": 165,
+        "height": 94
+      }
+    }
+  ]
+}

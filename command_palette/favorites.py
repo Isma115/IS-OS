@@ -9,6 +9,8 @@ import re
 import unicodedata
 from uuid import uuid4
 
+from .search_service import get_search_service
+
 
 @dataclass(frozen=True)
 class FavoritePath:
@@ -28,9 +30,17 @@ class FavoritePathMatch:
     favorite: FavoritePath
     score: float
     matched_alias: str
+    resolved_path: str | None = None
+
+    @property
+    def path(self) -> str:
+        return self.resolved_path or self.favorite.path
 
 
 class FavoritePathStore:
+    MAX_DIRECTORY_SCAN_DEPTH = 4
+    MAX_DIRECTORY_SCAN_ENTRIES = 2000
+
     def __init__(self, storage_path: Path) -> None:
         self.storage_path = storage_path
         self._items: list[FavoritePath] = []
@@ -72,6 +82,29 @@ class FavoritePathStore:
 
     def list(self) -> list[FavoritePath]:
         return list(self._items)
+
+    def ensure_standard_directories(self, home: Path | None = None) -> list[FavoritePath]:
+        """Add the user's standard folders to favorites when they exist.
+
+        The paths are resolved from the current user's home directory so the
+        favorites file remains portable across machines and user accounts.
+        Existing entries are left untouched, including any custom aliases.
+        """
+        home_path = (home or Path.home()).expanduser().resolve()
+        existing_paths = {item.path for item in self._items}
+        added: list[FavoritePath] = []
+
+        for directory_name, aliases in _standard_directory_specs():
+            directory = home_path / directory_name
+            if not directory.is_dir():
+                continue
+            route = str(directory.resolve())
+            if route in existing_paths:
+                continue
+            added.append(self.add(route, aliases, kind="directory"))
+            existing_paths.add(route)
+
+        return added
 
     def add(self, path: str | Path, aliases: list[str] | tuple[str, ...] | str, kind: str | None = None) -> FavoritePath:
         route = str(Path(path).expanduser().resolve())
@@ -134,6 +167,86 @@ class FavoritePathStore:
         matches = self.match(query, kind=kind, limit=1, min_score=min_score)
         return matches[0] if matches else None
 
+    def match_referenced_paths(
+        self,
+        query: str,
+        kind: str | None = None,
+        limit: int = 5,
+        min_score: float = 0.35,
+    ) -> list[FavoritePathMatch]:
+        matches = self.match(query, kind=kind, limit=limit, min_score=min_score)
+        matches.extend(self._match_children_in_favorite_directories(query, kind, limit, min_score))
+
+        best_by_path: dict[str, FavoritePathMatch] = {}
+        for match in matches:
+            current = best_by_path.get(match.path)
+            if current is None or match.score > current.score:
+                best_by_path[match.path] = match
+
+        return sorted(best_by_path.values(), key=lambda item: item.score, reverse=True)[:limit]
+
+    def best_referenced_path(
+        self,
+        query: str,
+        kind: str | None = None,
+        min_score: float = 0.72,
+    ) -> FavoritePathMatch | None:
+        matches = self.match_referenced_paths(query, kind=kind, limit=1, min_score=min_score)
+        return matches[0] if matches else None
+
+    def _match_children_in_favorite_directories(
+        self,
+        query: str,
+        kind: str | None,
+        limit: int,
+        min_score: float,
+    ) -> list[FavoritePathMatch]:
+        normalized_query = _normalize_text(query)
+        if len(normalized_query) < 2:
+            return []
+
+        matches: list[FavoritePathMatch] = []
+        include_hidden = normalized_query.startswith(".")
+        for favorite in self._items:
+            root = Path(favorite.path).expanduser()
+            if not root.is_dir():
+                continue
+
+            for child in get_search_service().scan_directory(
+                root,
+                max_depth=self.MAX_DIRECTORY_SCAN_DEPTH,
+                max_entries=self.MAX_DIRECTORY_SCAN_ENTRIES,
+                include_hidden=include_hidden,
+            ):
+                if not _kind_matches(child.kind, kind):
+                    continue
+
+                relative_path = child.relative_path
+                labels = [child.name, relative_path, child.path]
+                for alias in favorite.aliases:
+                    labels.append(f"{alias} {relative_path}")
+                    labels.append(f"{alias}/{relative_path}")
+
+                best_score = 0.0
+                best_alias = relative_path
+                for label in labels:
+                    score = _score_text(normalized_query, _normalize_text(label))
+                    if score > best_score:
+                        best_score = score
+                        best_alias = label
+
+                if best_score >= min_score:
+                    matches.append(
+                        FavoritePathMatch(
+                            favorite=favorite,
+                            score=best_score,
+                            matched_alias=best_alias,
+                            resolved_path=child.path,
+                        )
+                    )
+
+        return sorted(matches, key=lambda item: item.score, reverse=True)[:limit]
+
     def _save(self) -> None:
         self.storage_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -153,6 +266,19 @@ class FavoritePathStore:
 
 def parse_aliases(value: str) -> list[str]:
     return _normalize_aliases(re.split(r"[,;]", value))
+
+
+def _standard_directory_specs() -> list[tuple[str, list[str]]]:
+    """Return common user folders and Spanish/English lookup aliases."""
+    return [
+        ("Downloads", ["Downloads", "Descargas"]),
+        ("Documents", ["Documents", "Documentos"]),
+        ("Desktop", ["Desktop", "Escritorio"]),
+        ("Pictures", ["Pictures", "Imágenes", "Imagenes", "Fotos"]),
+        ("Music", ["Music", "Música", "Musica"]),
+        ("Movies", ["Movies", "Películas", "Peliculas", "Vídeos", "Videos"]),
+        ("Public", ["Public", "Público", "Publico"]),
+    ]
 
 
 def _detect_kind(path: str, kind: str | None) -> str:

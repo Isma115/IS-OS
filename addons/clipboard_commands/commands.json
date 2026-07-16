@@ -1,0 +1,97 @@
+{
+  "commands": [
+    {
+      "id": "copy_path",
+      "title": "Copiar ruta",
+      "description": "Copia la ruta absoluta de un archivo o directorio al portapapeles.",
+      "parameters": [
+        {"name": "ruta", "label": "ruta", "required": true, "type": "path"}
+      ],
+      "examples": [
+        "copiar ruta [ruta]",
+        "copia ruta [ruta]",
+        "copiar path [ruta]",
+        "copiar ruta de [ruta]"
+      ],
+      "aliases": [
+        "copia la ruta de [ruta]",
+        "ruta al portapapeles [ruta]",
+        "copiar direccion [ruta]",
+        "copiar ubicacion [ruta]"
+      ]
+    },
+    {
+      "id": "read_clipboard",
+      "title": "Leer portapapeles",
+      "description": "Muestra el texto actual del portapapeles.",
+      "parameters": [],
+      "examples": [
+        "leer portapapeles",
+        "mostrar portapapeles",
+        "ver portapapeles",
+        "pegar portapapeles"
+      ],
+      "aliases": [
+        "lee portapapeles",
+        "mostrar clipboard",
+        "ver clipboard",
+        "que hay en portapapeles"
+      ]
+    },
+    {
+      "id": "open_clipboard_url",
+      "title": "Abrir URL del portapapeles",
+      "description": "Abre la URL que haya en el portapapeles.",
+      "parameters": [],
+      "examples": [
+        "abrir url del portapapeles",
+        "abre url del portapapeles",
+        "abrir enlace del portapapeles",
+        "abrir link del portapapeles"
+      ],
+      "aliases": [
+        "abrir enlace copiado",
+        "abrir url copiada",
+        "ir al enlace del portapapeles",
+        "navegar al enlace copiado"
+      ]
+    },
+    {
+      "id": "clear_clipboard",
+      "title": "Limpiar portapapeles",
+      "description": "Borra el texto actual del portapapeles.",
+      "parameters": [],
+      "examples": [
+        "limpiar portapapeles",
+        "vaciar portapapeles",
+        "borrar portapapeles"
+      ],
+      "aliases": [
+        "limpia portapapeles",
+        "borra portapapeles",
+        "vaciar clipboard",
+        "limpiar clipboard"
+      ]
+    },
+    {
+      "id": "uppercase_text",
+      "title": "Convertir texto a mayusculas",
+      "description": "Convierte el texto indicado a mayusculas y lo copia al portapapeles.",
+      "parameters": [
+        {"name": "texto", "label": "texto", "required": true}
+      ],
+      "examples": [
+        "convertir texto a mayusculas [texto]",
+        "pasar a mayusculas [texto]",
+        "mayusculas [texto]",
+        "uppercase [texto]"
+      ],
+      "aliases": [
+        "texto en mayusculas [texto]",
+        "poner en mayusculas [texto]",
+        "hacer mayusculas [texto]",
+        "a mayusculas [texto]"
+      ]
+    }
+  ]
+}

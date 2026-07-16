@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 .DS_Store
 data/favorite_paths.json
+data/python_scripts.json
+search_worker/target/

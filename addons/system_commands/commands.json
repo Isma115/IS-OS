@@ -1,0 +1,46 @@
+{
+  "commands": [
+    {
+      "id": "lock_screen",
+      "title": "Bloquear pantalla",
+      "description": "Bloquea la sesion actual del sistema.",
+      "parameters": [],
+      "examples": [
+        "bloquear pantalla",
+        "bloquea pantalla",
+        "bloquear equipo",
+        "bloquea equipo",
+        "bloquear ordenador",
+        "bloquea ordenador",
+        "bloquear sesion",
+        "bloquea sesion",
+        "lock screen"
+      ],
+      "aliases": [
+        "cerrar sesion visual",
+        "poner pantalla de bloqueo",
+        "bloqueo de pantalla",
+        "proteger el equipo"
+      ]
+    },
+    {
+      "id": "empty_trash",
+      "title": "Vaciar papelera",
+      "description": "Vacia la papelera del sistema tras pedir confirmacion.",
+      "parameters": [],
+      "examples": [
+        "vaciar papelera",
+        "vacia papelera",
+        "limpiar papelera",
+        "borrar papelera",
+        "empty trash"
+      ],
+      "aliases": [
+        "vacia la papelera",
+        "eliminar contenido de papelera",
+        "dejar papelera vacia",
+        "limpia la papelera"
+      ]
+    }
+  ]
+}

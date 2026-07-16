@@ -1,0 +1,6 @@
+{
+  "id": "clipboard_commands",
+  "name": "Comandos de portapapeles",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}

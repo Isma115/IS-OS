@@ -1,0 +1,57 @@
+{
+  "commands": [
+    {
+      "id": "open_automations",
+      "title": "Automatismos",
+      "description": "Abre el editor modal para crear y ejecutar automatismos de ratón, teclado y comandos IS-OS.",
+      "parameters": [],
+      "examples": [
+        "venauto"
+      ],
+      "aliases": [
+        "abrir automatismos",
+        "ver automatismos",
+        "gestionar automatismos",
+        "editor de automatismos",
+        "abrir automatizaciones"
+      ]
+    },
+    {
+      "id": "run_automation",
+      "title": "Ejecutar automatismo",
+      "description": "Ejecuta un automatismo guardado por nombre.",
+      "parameters": [
+        {"name": "automatismo", "label": "automatismo", "required": true}
+      ],
+      "examples": [
+        "auto [automatismo]",
+        "ejecutar auto [automatismo]",
+        "ejecutar automatismo [automatismo]"
+      ],
+      "aliases": [
+        "iniciar automatismo [automatismo]",
+        "lanzar automatismo [automatismo]",
+        "correr automatismo [automatismo]",
+        "ejecuta automatizacion [automatismo]"
+      ]
+    },
+    {
+      "id": "cancel_automation",
+      "title": "Cancelar automatismo",
+      "description": "Detiene el automatismo que se esté ejecutando.",
+      "parameters": [],
+      "examples": [
+        "cancelar auto",
+        "detener automatismo",
+        "parar automatismo"
+      ],
+      "aliases": [
+        "cancelar automatismo",
+        "detener auto",
+        "parar auto",
+        "abortar automatismo",
+        "cancelar automatizacion"
+      ]
+    }
+  ]
+}

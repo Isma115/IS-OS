@@ -13,7 +13,7 @@ class CommandMatcher:
     def __init__(self, commands: list[LoadedCommand]) -> None:
         self._examples: list[ExampleMatcher] = []
         for command in commands:
-            for example in command.definition.examples:
+            for example in command.definition.invocation_patterns:
                 self._examples.append(ExampleMatcher(command, example))
 
     def search(self, query: str, limit: int = 6) -> list[CommandMatch]:

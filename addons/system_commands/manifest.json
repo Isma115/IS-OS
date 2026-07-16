@@ -1,0 +1,6 @@
+{
+  "id": "system_commands",
+  "name": "Comandos de sistema",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}
