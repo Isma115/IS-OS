@@ -6,10 +6,11 @@ import difflib
 import json
 from pathlib import Path
 import re
+import time
 import unicodedata
 from uuid import uuid4
 
-from .search_service import get_search_service
+from .search_service import DirectoryEntry, get_search_service
 
 
 @dataclass(frozen=True)
@@ -40,13 +41,18 @@ class FavoritePathMatch:
 class FavoritePathStore:
     MAX_DIRECTORY_SCAN_DEPTH = 4
     MAX_DIRECTORY_SCAN_ENTRIES = 2000
+    DIRECTORY_SCAN_CACHE_TTL = 1.5
 
     def __init__(self, storage_path: Path) -> None:
         self.storage_path = storage_path
         self._items: list[FavoritePath] = []
+        self._directory_scan_cache: dict[
+            tuple[str, bool, int, int], tuple[float, tuple[DirectoryEntry, ...]]
+        ] = {}
         self.reload()
 
     def reload(self) -> None:
+        self._clear_directory_scan_cache()
         self.storage_path.parent.mkdir(parents=True, exist_ok=True)
         if not self.storage_path.exists():
             self._items = []
@@ -122,6 +128,7 @@ class FavoritePathStore:
         )
         self._items = [item for item in self._items if item.path != route]
         self._items.append(favorite)
+        self._clear_directory_scan_cache()
         self._save()
         return favorite
 
@@ -137,6 +144,7 @@ class FavoritePathStore:
         ]
         changed = len(self._items) != before
         if changed:
+            self._clear_directory_scan_cache()
             self._save()
         return changed
 
@@ -212,12 +220,31 @@ class FavoritePathStore:
             if not root.is_dir():
                 continue
 
-            for child in get_search_service().scan_directory(
-                root,
-                max_depth=self.MAX_DIRECTORY_SCAN_DEPTH,
-                max_entries=self.MAX_DIRECTORY_SCAN_ENTRIES,
-                include_hidden=include_hidden,
-            ):
+            cache_key = (
+                str(root.resolve()),
+                include_hidden,
+                self.MAX_DIRECTORY_SCAN_DEPTH,
+                self.MAX_DIRECTORY_SCAN_ENTRIES,
+            )
+            cached = self._directory_scan_cache.get(cache_key)
+            now = time.monotonic()
+            if cached is not None and cached[0] > now:
+                directory_entries = cached[1]
+            else:
+                directory_entries = tuple(
+                    get_search_service().scan_directory(
+                        root,
+                        max_depth=self.MAX_DIRECTORY_SCAN_DEPTH,
+                        max_entries=self.MAX_DIRECTORY_SCAN_ENTRIES,
+                        include_hidden=include_hidden,
+                    )
+                )
+                self._directory_scan_cache[cache_key] = (
+                    now + self.DIRECTORY_SCAN_CACHE_TTL,
+                    directory_entries,
+                )
+
+            for child in directory_entries:
                 if not _kind_matches(child.kind, kind):
                     continue
 
@@ -246,6 +273,9 @@ class FavoritePathStore:
                     )
 
         return sorted(matches, key=lambda item: item.score, reverse=True)[:limit]
+
+    def _clear_directory_scan_cache(self) -> None:
+        self._directory_scan_cache.clear()
 
     def _save(self) -> None:
         self.storage_path.parent.mkdir(parents=True, exist_ok=True)

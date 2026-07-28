@@ -61,12 +61,15 @@ class CommandMatch:
 class ExecutionContext:
     app_root: Path
     addon_dir: Path
+    resource_root: Path | None = None
     favorite_paths: Any = None
     application_index: Any = None
     running_application_index: Any = None
     automation_service: Any = None
     automation_editor: Any = None
     root_window: Any = None
+    script_availability_editor: Any = None
+    script_availability_store: Any = None
 
 
 @dataclass(frozen=True)

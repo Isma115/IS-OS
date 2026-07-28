@@ -8,7 +8,12 @@ from pathlib import Path
 from typing import Any
 
 
-APP_ROOT = Path(__file__).resolve().parents[2]
+_configured_root = os.environ.get("IS_OS_DATA_ROOT", "").strip()
+APP_ROOT = (
+    Path(_configured_root).expanduser().resolve()
+    if _configured_root
+    else Path(__file__).resolve().parents[2]
+)
 CONFIG_PATH = APP_ROOT / "data" / "python_scripts.json"
 VIEWS_KEY = "views"
 

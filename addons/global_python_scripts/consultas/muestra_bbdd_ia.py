@@ -982,6 +982,24 @@ class DatabaseSampleWindow:
             troughcolor=COLORS["input"],
             bordercolor=COLORS["border"],
         )
+        style.configure(
+            "Sample.TNotebook",
+            background=COLORS["bg"],
+            borderwidth=0,
+        )
+        style.configure(
+            "Sample.TNotebook.Tab",
+            background=COLORS["panel_alt"],
+            foreground=COLORS["muted"],
+            padding=(18, 9),
+            font=("Arial", 10, "bold"),
+            borderwidth=0,
+        )
+        style.map(
+            "Sample.TNotebook.Tab",
+            background=[("selected", COLORS["panel"]), ("active", COLORS["border"])],
+            foreground=[("selected", COLORS["text"]), ("active", COLORS["text"])],
+        )
 
     def _build_ui(self) -> None:
         header = tk.Frame(self.root, bg=COLORS["bg"], padx=20)
@@ -1006,8 +1024,20 @@ class DatabaseSampleWindow:
             anchor="w",
         ).pack(fill=tk.X, pady=(4, 0))
 
-        connection = self._panel(self.root, padx=14, pady=12)
-        connection.grid(row=1, column=0, sticky="ew", padx=20, pady=(0, 12))
+        self.views = ttk.Notebook(self.root, style="Sample.TNotebook")
+        self.views.grid(row=2, column=0, sticky="nsew", padx=20)
+
+        self.connection_view = tk.Frame(self.views, bg=COLORS["bg"])
+        self.connection_view.grid_columnconfigure(0, weight=1)
+        self.views.add(self.connection_view, text="1. Datos de conexión")
+
+        self.functionality_view = tk.Frame(self.views, bg=COLORS["bg"])
+        self.functionality_view.grid_columnconfigure(0, weight=1)
+        self.functionality_view.grid_rowconfigure(0, weight=1)
+        self.views.add(self.functionality_view, text="2. Selección y generación")
+
+        connection = self._panel(self.connection_view, padx=14, pady=12)
+        connection.grid(row=0, column=0, sticky="ew", pady=(0, 12))
         for column in (1, 3, 5):
             connection.grid_columnconfigure(column, weight=1)
         self._label(connection, "Host").grid(row=0, column=0, sticky="w")
@@ -1063,14 +1093,14 @@ class DatabaseSampleWindow:
         self.connect_button.grid(row=2, column=5, sticky="e", pady=(10, 0))
 
         body = tk.PanedWindow(
-            self.root,
+            self.functionality_view,
             orient=tk.HORIZONTAL,
             bg=COLORS["bg"],
             bd=0,
             sashwidth=7,
             showhandle=False,
         )
-        body.grid(row=2, column=0, sticky="nsew", padx=20)
+        body.grid(row=0, column=0, sticky="nsew", pady=(0, 12))
 
         left = self._panel(body, padx=13, pady=13)
         left.grid_columnconfigure(0, weight=1)
@@ -1354,6 +1384,7 @@ class DatabaseSampleWindow:
         self.status_var.set(
             f"Conexión correcta: {database_count} bases y {table_count} tablas/vistas visibles; todas seleccionadas."
         )
+        self.views.select(self.functionality_view)
 
     def _populate_tree(self) -> None:
         self.tree.delete(*self.tree.get_children())

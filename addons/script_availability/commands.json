@@ -1,0 +1,21 @@
+{
+  "commands": [
+    {
+      "id": "open_script_availability",
+      "title": "Scripts disponibles",
+      "description": "Crea, carga y edita configuraciones para decidir qué scripts Python se muestran como comandos.",
+      "parameters": [],
+      "examples": [
+        "scripts disponibles",
+        "configurar scripts disponibles"
+      ],
+      "aliases": [
+        "gestionar scripts",
+        "configurar scripts",
+        "abrir scripts disponibles",
+        "configuracion de scripts",
+        "configuración de scripts"
+      ]
+    }
+  ]
+}

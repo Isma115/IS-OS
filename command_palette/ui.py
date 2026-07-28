@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import queue
 import re
 import sys
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, simpledialog, ttk
@@ -11,15 +12,19 @@ from tkinter import filedialog, simpledialog, ttk
 from .automation import AutomationError, AutomationService, AutomationStore
 from .automation_ui import AutomationEditor
 from .applications import ApplicationIndex, RunningApplicationIndex
-from .favorites import FavoritePath, FavoritePathStore, parse_aliases
+from .favorites import FavoritePath, FavoritePathMatch, FavoritePathStore, parse_aliases
+from .global_python import ADDON_ID, load_global_python_commands
 from .history import CommandHistoryStore
 from .matcher import CommandMatcher
 from .models import CommandMatch, ExecutionContext, LoadedCommand, ParameterDefinition, ParameterSuggestion
 from .resource_usage import application_ram_bytes, format_ram_bytes
+from .script_availability import ScriptAvailabilityStore
+from .script_availability_ui import ScriptAvailabilityEditor
 
 
 PLACEHOLDER_RE = re.compile(r"\[([A-Za-z_][A-Za-z0-9_]*)\]")
 RAM_REFRESH_MS = 1_000
+SEARCH_RESULT_POLL_MS = 40
 
 
 @dataclass(frozen=True)
@@ -28,6 +33,16 @@ class SuggestionRow:
     parameters: dict[str, str]
     display_score: float
     addon_suggestion: ParameterSuggestion | None = None
+
+
+@dataclass(frozen=True)
+class SuggestionSearchResult:
+    generation: int
+    query: str
+    suggestions: tuple[CommandMatch, ...]
+    rows: tuple[SuggestionRow, ...]
+    favorite_matches: tuple[FavoritePathMatch, ...]
+    error: str | None = None
 
 
 class FloatingCommandWindow:
@@ -42,17 +57,31 @@ class FloatingCommandWindow:
         history_store: CommandHistoryStore,
         application_index: ApplicationIndex,
         running_application_index: RunningApplicationIndex,
+        resource_root: Path | None = None,
+        *,
+        script_availability_store: ScriptAvailabilityStore | None = None,
+        python_scripts_dir: Path | None = None,
+        python_addons_enabled: bool = True,
     ) -> None:
         self.root = root
         self.app_root = app_root
-        self.commands = commands
-        self.load_errors = load_errors
+        self.resource_root = resource_root or app_root
+        self._base_commands = [command for command in commands if command.definition.addon_id != ADDON_ID]
+        self.commands = list(commands)
+        self._static_load_errors = [
+            error for error in load_errors if not error.startswith("Scripts Python de IS-OS:")
+        ]
+        self.load_errors = list(load_errors)
         self.trigger_queue = trigger_queue
         self.favorite_store = favorite_store
         self.history_store = history_store
         self.application_index = application_index
         self.running_application_index = running_application_index
-        self.matcher = CommandMatcher(commands)
+        self.script_availability_store = script_availability_store
+        self.python_scripts_dir = python_scripts_dir
+        self.python_addons_enabled = python_addons_enabled
+        self._script_availability_editor: ScriptAvailabilityEditor | None = None
+        self.matcher = CommandMatcher(self.commands)
         self.automation_store = AutomationStore(app_root / "data" / "automations.json")
         self.automation_service = AutomationService(
             root,
@@ -72,9 +101,24 @@ class FloatingCommandWindow:
         self.status_var = tk.StringVar()
         self._debounce_after_id: str | None = None
         self._execute_after_refresh = False
+        self._query_generation = 0
+        self._search_pending = False
+        self._search_requests: "queue.Queue[tuple[int, str] | None]" = queue.Queue(maxsize=1)
+        self._search_results: "queue.Queue[SuggestionSearchResult]" = queue.Queue()
+        self._search_stop = threading.Event()
+        self._search_worker = threading.Thread(
+            target=self._search_worker_loop,
+            name="is-os-suggestion-search",
+            daemon=True,
+        )
         self._suggestions: list[CommandMatch] = []
         self._suggestion_rows: list[SuggestionRow] = []
+        self._favorite_path_suggestion_matches: list[FavoritePathMatch] = []
         self._selected_index = 0
+        self._history_index: int | None = None
+        self._history_draft = ""
+        self._history_applying = False
+        self._history_browsing = False
         self._minimized = False
         self._drag_start: tuple[int, int] | None = None
         self._route_button_visible = False
@@ -86,6 +130,8 @@ class FloatingCommandWindow:
         self._poll_trigger_queue()
         self._update_ram_label()
         self._render_initial_status()
+        self._search_worker.start()
+        self.root.after(SEARCH_RESULT_POLL_MS, self._poll_search_results)
 
     def show(self, bring_to_front: bool = False) -> None:
         self._set_minimized(False)
@@ -97,6 +143,18 @@ class FloatingCommandWindow:
 
     def hide(self) -> None:
         self.window.withdraw()
+
+    def close(self) -> None:
+        """Stop the background suggestion worker when the application exits."""
+        self._search_stop.set()
+        self._replace_search_request(None)
+
+    def toggle_visibility(self, bring_to_front: bool = True) -> None:
+        """Show the palette when hidden or inactive, and hide it when active."""
+        if self.window.state() == "withdrawn" or self.window.focus_displayof() is None:
+            self.show(bring_to_front=bring_to_front)
+        else:
+            self.hide()
 
     def _build_ui(self) -> None:
         self.window.configure(bg="#202124")
@@ -144,6 +202,14 @@ class FloatingCommandWindow:
             command=self._open_favorite_manager,
         )
         routes.pack(side=tk.RIGHT, padx=(0, 6), pady=3)
+
+        scripts = _make_flat_button(
+            self.header,
+            text="Scripts",
+            width=8,
+            command=self._open_script_availability_editor,
+        )
+        scripts.pack(side=tk.RIGHT, padx=(0, 6), pady=3)
 
         self.body = tk.Frame(self.window, bg="#202124", padx=10, pady=10)
         self.body.pack(fill=tk.BOTH, expand=True)
@@ -195,6 +261,10 @@ class FloatingCommandWindow:
 
     def _bind_events(self) -> None:
         self.query_var.trace_add("write", self._on_query_change)
+        self.body.bind("<Button-1>", self._on_background_click, add="+")
+        self.header.bind("<Button-1>", self._on_background_click, add="+")
+        self.entry.bind("<Button-1>", self._restore_suggestions_on_entry_interaction, add="+")
+        self.entry.bind("<FocusIn>", self._restore_suggestions_on_entry_interaction, add="+")
         self.entry.bind("<Return>", self._execute_selected)
         self.entry.bind("<Tab>", self._accept_first_suggestion)
         self.entry.bind("<Down>", self._move_selection_down)
@@ -216,6 +286,13 @@ class FloatingCommandWindow:
             text += " Errores: " + " | ".join(self.load_errors)
         self.status_var.set(text)
 
+    def _on_background_click(self, _event=None) -> None:
+        self._hide_suggestions_overlay()
+
+    def _restore_suggestions_on_entry_interaction(self, _event=None) -> None:
+        if self.query_var.get().strip() and self._suggestion_rows:
+            self._show_suggestions_overlay()
+
     def _update_ram_label(self) -> None:
         try:
             self.ram_usage_var.set(f"RAM: {format_ram_bytes(application_ram_bytes())}")
@@ -226,21 +303,115 @@ class FloatingCommandWindow:
     def _on_query_change(self, *_args) -> None:
         if self._debounce_after_id is not None:
             self.root.after_cancel(self._debounce_after_id)
+        if not getattr(self, "_history_applying", False):
+            self._reset_history_navigation()
+        self._query_generation += 1
+        self._search_pending = False
+        self._suggestions = []
+        self._suggestion_rows = []
+        self._favorite_path_suggestion_matches = []
+        self._selected_index = 0
+        self._hide_suggestions_overlay()
         self._debounce_after_id = self.root.after(500, self._refresh_suggestions)
 
     def _refresh_suggestions(self) -> None:
         self._debounce_after_id = None
-        self._suggestions = self.matcher.search(self.query_var.get(), limit=12)
-        self._suggestion_rows = self._build_suggestion_rows(self._suggestions)
-        self._selected_index = 0
-        self._render_suggestions()
-        if self._execute_after_refresh:
-            self._execute_after_refresh = False
-            self._execute_selected(_from_refreshed_suggestions=True)
+        query = self.query_var.get().strip()
+        generation = self._query_generation
+        if not query:
+            self._search_pending = False
+            self._suggestions = []
+            self._suggestion_rows = []
+            self._favorite_path_suggestion_matches = []
+            self._selected_index = 0
+            self._render_suggestions()
+            if self._execute_after_refresh:
+                self._execute_after_refresh = False
+                self._execute_selected(_from_refreshed_suggestions=True)
+            return
+
+        self._search_pending = True
+        self.status_var.set("Buscando sugerencias...")
+        self._replace_search_request((generation, query))
+
+    def _replace_search_request(self, request: tuple[int, str] | None) -> None:
+        """Keep at most one queued query; stale running results are ignored."""
+        while True:
+            try:
+                self._search_requests.get_nowait()
+            except queue.Empty:
+                break
+        try:
+            self._search_requests.put_nowait(request)
+        except queue.Full:
+            return
+
+    def _search_worker_loop(self) -> None:
+        while not self._search_stop.is_set():
+            request = self._search_requests.get()
+            if request is None or self._search_stop.is_set():
+                return
+
+            generation, query = request
+            errors: list[str] = []
+            try:
+                suggestions = tuple(self.matcher.search(query, limit=12))
+                rows = tuple(self._build_suggestion_rows(list(suggestions), errors, query))
+                best_match = rows[0].match if rows else None
+                favorite_matches = tuple(self._favorite_path_matches_for_match(best_match))
+                error = " | ".join(errors) if errors else None
+            except Exception as exc:
+                suggestions = ()
+                rows = ()
+                favorite_matches = ()
+                error = str(exc)
+
+            self._search_results.put(
+                SuggestionSearchResult(
+                    generation=generation,
+                    query=query,
+                    suggestions=suggestions,
+                    rows=rows,
+                    favorite_matches=favorite_matches,
+                    error=error,
+                )
+            )
+
+    def _poll_search_results(self) -> None:
+        try:
+            while True:
+                result = self._search_results.get_nowait()
+                current_query = self.query_var.get().strip()
+                if result.generation != self._query_generation or result.query != current_query:
+                    continue
+
+                self._search_pending = False
+                self._suggestions = list(result.suggestions)
+                self._suggestion_rows = list(result.rows)
+                self._favorite_path_suggestion_matches = list(result.favorite_matches)
+                self._selected_index = 0
+                self._render_suggestions()
+                if result.error:
+                    self.status_var.set(f"No se pudieron cargar algunas sugerencias: {result.error}")
+                if self._execute_after_refresh:
+                    self._execute_after_refresh = False
+                    self._execute_selected(_from_refreshed_suggestions=True)
+        except queue.Empty:
+            pass
+
+        try:
+            self.root.after(SEARCH_RESULT_POLL_MS, self._poll_search_results)
+        except tk.TclError:
+            return
 
     def _render_suggestions(self) -> None:
         for child in self.suggestions_frame.winfo_children():
             child.destroy()
+
+        if getattr(self, "_history_browsing", False):
+            self._hide_suggestions_overlay()
+            self._update_route_button(None)
+            return
 
         if not self.query_var.get().strip():
             self._hide_suggestions_overlay()
@@ -276,9 +447,12 @@ class FloatingCommandWindow:
                 cursor="hand2",
             )
             row.pack(fill=tk.X, pady=1)
-            row.bind("<Button-1>", lambda _event, i=index: self._select_and_execute(i))
+            row.bind("<Button-1>", lambda _event, i=index: self._select_suggestion(i))
 
-        self._render_favorite_path_suggestions(best)
+        self._render_favorite_path_suggestions(
+            best,
+            getattr(self, "_favorite_path_suggestion_matches", None),
+        )
         self._show_suggestions_overlay()
 
     def _execute_selected(
@@ -288,12 +462,16 @@ class FloatingCommandWindow:
         _from_refreshed_suggestions: bool = False,
         explicit_suggestion: bool = False,
     ) -> str:
-        if not _from_refreshed_suggestions and self._debounce_after_id is not None:
+        if not _from_refreshed_suggestions and (
+            self._debounce_after_id is not None or getattr(self, "_search_pending", False)
+        ):
             self._execute_after_refresh = True
-            self.root.after_cancel(self._debounce_after_id)
-            self._debounce_after_id = None
+            if self._debounce_after_id is not None:
+                self.root.after_cancel(self._debounce_after_id)
+                self._debounce_after_id = None
             self.status_var.set("Completando sugerencia...")
-            self.root.after_idle(self._refresh_suggestions)
+            if not getattr(self, "_search_pending", False):
+                self.root.after_idle(self._refresh_suggestions)
             return "break"
 
         if not self._suggestion_rows:
@@ -323,12 +501,15 @@ class FloatingCommandWindow:
         context = ExecutionContext(
             app_root=self.app_root,
             addon_dir=match.command.addon_dir,
+            resource_root=getattr(self, "resource_root", self.app_root),
             favorite_paths=self.favorite_store,
             application_index=self.application_index,
             running_application_index=self.running_application_index,
             automation_service=getattr(self, "automation_service", None),
             automation_editor=getattr(self, "_open_automation_editor", None),
             root_window=getattr(self, "window", None),
+            script_availability_editor=getattr(self, "_open_script_availability_editor", None),
+            script_availability_store=getattr(self, "script_availability_store", None),
         )
         parameters = self._resolve_path_parameters(match, row.parameters)
         try:
@@ -348,7 +529,7 @@ class FloatingCommandWindow:
         self._clear_query_after_execution()
         return "break"
 
-    def _select_and_execute(self, index: int) -> str:
+    def _select_suggestion(self, index: int) -> str:
         if not 0 <= index < len(self._suggestion_rows):
             return "break"
 
@@ -357,10 +538,8 @@ class FloatingCommandWindow:
             self._debounce_after_id = None
         self._execute_after_refresh = False
         self._selected_index = index
-        return self._execute_selected(
-            _from_refreshed_suggestions=True,
-            explicit_suggestion=True,
-        )
+        self._apply_suggestion_row_to_query(self._suggestion_rows[index])
+        return "break"
 
     def _accept_first_suggestion(self, _event=None) -> str:
         if not self._suggestion_rows:
@@ -373,16 +552,71 @@ class FloatingCommandWindow:
         return "break"
 
     def _move_selection_down(self, _event=None) -> str:
-        if self._suggestion_rows:
-            self._selected_index = min(len(self._suggestion_rows) - 1, self._selected_index + 1)
-            self._render_suggestions()
-        return "break"
+        return self._move_history_down()
 
     def _move_selection_up(self, _event=None) -> str:
-        if self._suggestion_rows:
-            self._selected_index = max(0, self._selected_index - 1)
-            self._render_suggestions()
+        return self._move_history_up()
+
+    def _begin_history_navigation(self) -> None:
+        self._history_browsing = True
+        debounce_after_id = getattr(self, "_debounce_after_id", None)
+        if debounce_after_id is not None:
+            self.root.after_cancel(debounce_after_id)
+            self._debounce_after_id = None
+        self._search_pending = False
+        self._suggestions = []
+        self._suggestion_rows = []
+        self._favorite_path_suggestion_matches = []
+        self._selected_index = 0
+        self._hide_suggestions_overlay()
+
+    def _move_history_up(self) -> str:
+        self._begin_history_navigation()
+        queries = self.history_store.recent_queries()
+        if not queries:
+            return "break"
+
+        if self._history_index is None:
+            self._history_draft = self.query_var.get()
+            self._history_index = 0
+        else:
+            self._history_index = min(self._history_index + 1, len(queries) - 1)
+
+        self._set_query_from_history(queries[self._history_index])
         return "break"
+
+    def _move_history_down(self) -> str:
+        self._begin_history_navigation()
+        if self._history_index is None:
+            return "break"
+
+        queries = self.history_store.recent_queries()
+        if not queries:
+            self._reset_history_navigation()
+            return "break"
+
+        if self._history_index == 0:
+            self._history_index = None
+            self._history_browsing = False
+            self._set_query_from_history(self._history_draft)
+            self._history_draft = ""
+        else:
+            self._history_index -= 1
+            self._set_query_from_history(queries[self._history_index])
+        return "break"
+
+    def _set_query_from_history(self, query: str) -> None:
+        self._history_applying = True
+        try:
+            self.query_var.set(query)
+        finally:
+            self._history_applying = False
+        self._selected_index = 0
+
+    def _reset_history_navigation(self) -> None:
+        self._history_index = None
+        self._history_draft = ""
+        self._history_browsing = False
 
     def _set_output(self, value: str) -> None:
         self.output.configure(state=tk.NORMAL)
@@ -423,6 +657,7 @@ class FloatingCommandWindow:
         self.query_var.set("")
         self._suggestions = []
         self._suggestion_rows = []
+        self._favorite_path_suggestion_matches = []
         self._selected_index = 0
         self._render_suggestions()
         self.entry.focus_set()
@@ -442,10 +677,18 @@ class FloatingCommandWindow:
                 parameters[param.name] = favorite.path
         return parameters
 
-    def _build_suggestion_rows(self, matches: list[CommandMatch]) -> list[SuggestionRow]:
+    def _build_suggestion_rows(
+        self,
+        matches: list[CommandMatch],
+        errors: list[str] | None = None,
+        raw_text: str | None = None,
+    ) -> list[SuggestionRow]:
         rows: list[SuggestionRow] = []
         for match in matches:
-            addon_suggestions = self._addon_parameter_suggestions(match)
+            if errors is None:
+                addon_suggestions = self._addon_parameter_suggestions(match)
+            else:
+                addon_suggestions = self._addon_parameter_suggestions(match, errors, raw_text)
             if addon_suggestions:
                 for suggestion in addon_suggestions[:4]:
                     parameters = dict(match.parameters)
@@ -514,14 +757,30 @@ class FloatingCommandWindow:
             inferred_score = max(inferred_score, favorite.score)
         return parameters, inferred_score
 
-    def _render_favorite_path_suggestions(self, match: CommandMatch) -> None:
+    def _favorite_path_matches_for_match(self, match: CommandMatch | None) -> list[FavoritePathMatch]:
         context = self._path_context_for_match(match)
-        if context is None:
-            return
+        if context is None or self.favorite_store is None:
+            return []
 
         param, typed_value = context
         min_score = 0.0 if not typed_value.strip() else 0.35
-        favorites = self.favorite_store.match_referenced_paths(typed_value, kind=param.kind, limit=4, min_score=min_score)
+        return self.favorite_store.match_referenced_paths(
+            typed_value,
+            kind=param.kind,
+            limit=4,
+            min_score=min_score,
+        )
+
+    def _render_favorite_path_suggestions(
+        self,
+        match: CommandMatch,
+        favorite_matches: list[FavoritePathMatch] | None = None,
+    ) -> None:
+        favorites = (
+            self._favorite_path_matches_for_match(match)
+            if favorite_matches is None
+            else favorite_matches
+        )
         if not favorites:
             return
 
@@ -573,12 +832,17 @@ class FloatingCommandWindow:
         self._suggestions_overlay_visible = True
 
     def _hide_suggestions_overlay(self) -> None:
-        if not self._suggestions_overlay_visible:
+        if not getattr(self, "_suggestions_overlay_visible", False):
             return
         self.suggestions_frame.place_forget()
         self._suggestions_overlay_visible = False
 
-    def _addon_parameter_suggestions(self, match: CommandMatch) -> list[ParameterSuggestion]:
+    def _addon_parameter_suggestions(
+        self,
+        match: CommandMatch,
+        errors: list[str] | None = None,
+        raw_text: str | None = None,
+    ) -> list[ParameterSuggestion]:
         suggester = match.command.suggester
         if suggester is None:
             return []
@@ -586,22 +850,26 @@ class FloatingCommandWindow:
         context = ExecutionContext(
             app_root=self.app_root,
             addon_dir=match.command.addon_dir,
+            resource_root=getattr(self, "resource_root", self.app_root),
             favorite_paths=self.favorite_store,
             application_index=self.application_index,
             running_application_index=self.running_application_index,
             automation_service=getattr(self, "automation_service", None),
             automation_editor=getattr(self, "_open_automation_editor", None),
             root_window=self.window,
+            script_availability_editor=getattr(self, "_open_script_availability_editor", None),
+            script_availability_store=getattr(self, "script_availability_store", None),
         )
         try:
             raw_suggestions = suggester(
                 match.command.definition.command_id,
                 dict(match.parameters),
-                self.query_var.get(),
+                self.query_var.get() if raw_text is None else raw_text,
                 context,
             )
         except Exception as exc:
-            self.status_var.set(f"No se pudieron cargar sugerencias del addon: {exc}")
+            if errors is not None:
+                errors.append(str(exc))
             return []
 
         suggestions = [_coerce_parameter_suggestion(item) for item in raw_suggestions or []]
@@ -612,6 +880,53 @@ class FloatingCommandWindow:
             AutomationEditor(self.window, self.automation_service, self.commands)
         except AutomationError as exc:
             self._set_output(f"No se pudo abrir Automatismos: {exc}")
+
+    def _open_script_availability_editor(self) -> None:
+        store = getattr(self, "script_availability_store", None)
+        scripts_dir = getattr(self, "python_scripts_dir", None)
+        if store is None or scripts_dir is None:
+            self._set_output("La configuración de scripts disponibles no está disponible.")
+            return
+
+        editor = getattr(self, "_script_availability_editor", None)
+        if editor is not None:
+            try:
+                if editor.window.winfo_exists():
+                    editor.window.deiconify()
+                    editor.window.lift()
+                    editor.window.focus_force()
+                    return
+            except tk.TclError:
+                pass
+
+        self._script_availability_editor = ScriptAvailabilityEditor(
+            self.window,
+            store,
+            scripts_dir,
+            on_changed=self._reload_python_commands,
+        )
+
+    def _reload_python_commands(self) -> None:
+        if not getattr(self, "python_addons_enabled", False):
+            self.status_var.set("La configuración se ha guardado; los scripts están desactivados por --no-python-addons.")
+            return
+        scripts_dir = getattr(self, "python_scripts_dir", None)
+        store = getattr(self, "script_availability_store", None)
+        if scripts_dir is None or store is None:
+            return
+        python_commands, python_errors = load_global_python_commands(scripts_dir, store)
+        self.commands = [*getattr(self, "_base_commands", []), *python_commands]
+        self.load_errors = [*getattr(self, "_static_load_errors", []), *python_errors]
+        self.matcher = CommandMatcher(self.commands)
+        self._suggestions = []
+        self._suggestion_rows = []
+        self._favorite_path_suggestion_matches = []
+        self._selected_index = 0
+        self._query_generation = getattr(self, "_query_generation", 0) + 1
+        self._search_pending = False
+        self._hide_suggestions_overlay()
+        self._render_suggestions()
+        self._render_initial_status()
 
     def _execute_automation_command(self, full_id: str, parameters: dict[str, str]):
         command = next((item for item in self.commands if item.definition.full_id == full_id), None)
@@ -640,12 +955,15 @@ class FloatingCommandWindow:
         context = ExecutionContext(
             app_root=self.app_root,
             addon_dir=command.addon_dir,
+            resource_root=getattr(self, "resource_root", self.app_root),
             favorite_paths=self.favorite_store,
             application_index=self.application_index,
             running_application_index=self.running_application_index,
             automation_service=self.automation_service,
             automation_editor=self._open_automation_editor,
             root_window=self.window,
+            script_availability_editor=self._open_script_availability_editor,
+            script_availability_store=getattr(self, "script_availability_store", None),
         )
         return command.handler(command.definition.command_id, resolved, f"auto {self.automation_service.running_name or ''}", context)
 
@@ -721,7 +1039,12 @@ class FloatingCommandWindow:
             bg="#111315",
             fg="#e8eaed",
             selectbackground="#3c4043",
+            selectforeground="#ffffff",
             activestyle="none",
+            relief=tk.FLAT,
+            highlightthickness=1,
+            highlightbackground="#3c4043",
+            highlightcolor="#8ab4f8",
         )
         listbox.pack(fill=tk.BOTH, expand=True, padx=10, pady=(10, 6))
 
@@ -870,8 +1193,8 @@ class FloatingCommandWindow:
             font=("Arial", 12, "bold"),
         ).pack(fill=tk.X)
 
-        buttons = tk.Frame(dialog, bg="#202124", padx=14, pady=(0, 14))
-        buttons.pack(fill=tk.X)
+        buttons = tk.Frame(dialog, bg="#202124", padx=14)
+        buttons.pack(fill=tk.X, pady=(0, 14))
 
         def choose(value: str) -> None:
             choice.set(value)
@@ -965,7 +1288,7 @@ class FloatingCommandWindow:
         try:
             while True:
                 self.trigger_queue.get_nowait()
-                self.show(bring_to_front=True)
+                self.toggle_visibility(bring_to_front=True)
         except queue.Empty:
             pass
         self.root.after(80, self._poll_trigger_queue)

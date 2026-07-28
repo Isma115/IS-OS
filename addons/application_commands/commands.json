@@ -3,7 +3,7 @@
     {
       "id": "open_application",
       "title": "Abrir aplicacion",
-      "description": "Abre una aplicacion por nombre o ruta, o ejecuta un fichero Python .py.",
+      "description": "Abre una aplicacion instalada, una ruta de aplicacion o ejecuta un script Python .py.",
       "parameters": [
         {"name": "aplicacion", "label": "aplicacion", "required": true}
       ],

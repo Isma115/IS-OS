@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import runpy
 import shlex
 import subprocess
 import sys
@@ -57,22 +58,44 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.scripts_root),
             Path(args.script),
         )
+        resource_root = _scripts_root.resolve().parents[1]
+        _prepare_script_import_paths(script, resource_root)
         os.chdir(app_root)
         if str(app_root) not in sys.path:
             sys.path.insert(0, str(app_root))
 
         if looks_like_window_script(script):
-            _exec_window_script(script, app_root)
+            _exec_window_script(script, app_root, resource_root)
             return 0
 
         root = tk.Tk()
-        CommandScriptWindow(root, app_root, script)
+        CommandScriptWindow(root, app_root, script, resource_root)
         root.mainloop()
     except Exception as exc:
         traceback.print_exc()
         _show_error(f"No se pudo abrir el script de IS-OS.\n\n{exc}")
         return 1
     return 0
+
+
+def run_embedded_script(script: Path, arguments: list[str] | None = None) -> int:
+    """Run a bundled Python tool inside the frozen application interpreter."""
+    resolved_script = script.expanduser().resolve()
+    if not resolved_script.is_file():
+        raise FileNotFoundError(f"No existe el script Python integrado: {resolved_script}")
+
+    configured_root = os.environ.get("IS_OS_RESOURCE_ROOT", "").strip()
+    resource_root = Path(configured_root).expanduser().resolve() if configured_root else resolved_script.parents[3]
+    _prepare_script_import_paths(resolved_script, resource_root)
+    sys.argv = [str(resolved_script), *(arguments or [])]
+    runpy.run_path(str(resolved_script), run_name="__main__")
+    return 0
+
+
+def _prepare_script_import_paths(script: Path, resource_root: Path) -> None:
+    for path in (resource_root.resolve(), script.parent.resolve()):
+        if str(path) not in sys.path:
+            sys.path.insert(0, str(path))
 
 
 def parse_argparse_fields(script_path: Path) -> list[ArgField]:
@@ -154,7 +177,10 @@ def build_script_command(
     values: dict[str, str | bool],
     extra_args: str = "",
 ) -> list[str]:
-    command = [str(Path(sys.executable).absolute()), str(script.resolve())]
+    if getattr(sys, "frozen", False):
+        command = [str(Path(sys.executable).absolute()), "--is-os-embedded-script", str(script.resolve())]
+    else:
+        command = [str(Path(sys.executable).absolute()), str(script.resolve())]
     missing: list[str] = []
     for field in fields:
         raw_value = values.get(field.dest, field.default)
@@ -192,10 +218,11 @@ def build_script_command(
 
 
 class CommandScriptWindow:
-    def __init__(self, root: tk.Tk, app_root: Path, script: Path) -> None:
+    def __init__(self, root: tk.Tk, app_root: Path, script: Path, resource_root: Path | None = None) -> None:
         self.root = root
         self.app_root = app_root
         self.script = script
+        self.resource_root = resource_root or app_root
         self.fields = parse_argparse_fields(script)
         self.vars: dict[str, tk.Variable] = {}
         self.messages: queue.Queue[tuple[str, str]] = queue.Queue()
@@ -231,7 +258,7 @@ class CommandScriptWindow:
         ).pack(fill=tk.X)
         tk.Label(
             header,
-            text=str(self.script.relative_to(self.app_root)),
+            text=_script_label(self.script, self.app_root),
             bg=COLORS["bg"],
             fg=COLORS["muted"],
             font=("Menlo", 10),
@@ -462,7 +489,7 @@ class CommandScriptWindow:
             self.process = subprocess.Popen(
                 command,
                 cwd=str(self.app_root),
-                env=_script_environment(self.app_root),
+                env=_script_environment(self.app_root, self.resource_root),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -531,25 +558,48 @@ def _validated_paths(app_root: Path, scripts_root: Path, script: Path) -> tuple[
     return resolved_app, resolved_scripts, resolved_script
 
 
-def _exec_window_script(script: Path, app_root: Path) -> None:
+def _exec_window_script(script: Path, app_root: Path, resource_root: Path | None = None) -> None:
+    if getattr(sys, "frozen", False):
+        _prepare_script_import_paths(script, resource_root or app_root)
+        sys.argv = [str(script)]
+        runpy.run_path(str(script), run_name="__main__")
+        return
+
     executable = Path(sys.executable).absolute()
-    os.execve(str(executable), [str(executable), str(script)], _script_environment(app_root))
+    os.execve(str(executable), [str(executable), str(script)], _script_environment(app_root, resource_root))
 
 
-def _script_environment(app_root: Path) -> dict[str, str]:
+def _script_environment(app_root: Path, resource_root: Path | None = None) -> dict[str, str]:
     environment = os.environ.copy()
     existing_python_path = environment.get("PYTHONPATH", "").strip()
-    root_text = str(app_root)
+    # Keep the caller's path spelling.  On macOS /var and /private/var can
+    # refer to the same location, but child processes and tests may rely on
+    # the path supplied by the application.
+    roots = [Path(app_root).absolute()]
+    if resource_root is not None:
+        roots.append(Path(resource_root).absolute())
     python_paths = [item for item in existing_python_path.split(os.pathsep) if item]
-    if root_text not in python_paths:
-        python_paths.insert(0, root_text)
+    for root in reversed(roots):
+        root_text = str(root)
+        if root_text not in python_paths:
+            python_paths.insert(0, root_text)
     environment["PYTHONPATH"] = os.pathsep.join(python_paths)
+    environment["IS_OS_DATA_ROOT"] = str(Path(app_root).absolute())
+    if resource_root is not None:
+        environment["IS_OS_RESOURCE_ROOT"] = str(Path(resource_root).absolute())
 
     env_path = app_root / ".env"
     if env_path.is_file():
         environment.setdefault("HIDRASMART_ENV_PATH", str(env_path))
         environment.setdefault("HIDRASMART_GLOBAL_ENV", str(env_path))
     return environment
+
+
+def _script_label(script: Path, app_root: Path) -> str:
+    try:
+        return str(script.relative_to(app_root))
+    except ValueError:
+        return str(script)
 
 
 def _literal(node: ast.AST | None, default: Any = "") -> Any:

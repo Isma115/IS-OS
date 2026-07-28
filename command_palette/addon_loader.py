@@ -7,7 +7,6 @@ from types import ModuleType
 from typing import Iterable
 
 from .models import CommandDefinition, LoadedCommand, ParameterDefinition
-from .search_service import get_search_service
 
 
 class AddonLoadError(Exception):
@@ -19,13 +18,26 @@ def load_addons(addons_dir: Path) -> tuple[list[LoadedCommand], list[str]]:
     errors: list[str] = []
     addons_dir.mkdir(parents=True, exist_ok=True)
 
-    for addon_dir in get_search_service().addon_dirs(addons_dir):
+    # Addon discovery is a shallow read of one small directory.  Keep it
+    # local so starting the palette does not spawn/build the directory-search
+    # worker before the user has searched for a file or application.
+    for addon_dir in _addon_dirs(addons_dir):
         try:
             commands.extend(load_addon(addon_dir))
         except Exception as exc:  # Keep other addons available if one is broken.
             errors.append(f"{addon_dir.name}: {exc}")
 
     return commands, errors
+
+
+def _addon_dirs(addons_dir: Path) -> list[Path]:
+    try:
+        return sorted(
+            (path for path in addons_dir.iterdir() if path.is_dir()),
+            key=lambda path: path.name.casefold(),
+        )
+    except OSError:
+        return []
 
 
 def load_addon(addon_dir: Path) -> list[LoadedCommand]:

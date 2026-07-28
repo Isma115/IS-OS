@@ -1312,7 +1312,7 @@ class DatabaseRelationViewerFrame(tk.Frame):
                 return
 
     def _browse_env(self) -> None:
-        path = filedialog.askopenfilename(title="Seleccionar .env", filetypes=(("Env", ".env*"), ("Todos", "*.*")))
+        path = filedialog.askopenfilename(title="Seleccionar .env", filetypes=(("Todos los archivos", "*"),))
         if path:
             self.env_path_var.set(path)
             self._notify_config_changed()

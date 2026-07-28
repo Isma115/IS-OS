@@ -113,6 +113,8 @@ def _scan_applications() -> list[ApplicationCandidate]:
     ]
     applications: dict[str, ApplicationCandidate] = {}
     for path in get_search_service().applications(roots):
+        if not path.is_dir() or path.suffix.lower() != ".app":
+            continue
         real_path = str(path)
         if real_path in applications:
             continue

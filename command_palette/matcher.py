@@ -1,29 +1,41 @@
 from __future__ import annotations
 
 import difflib
+from collections import OrderedDict
 import re
 import unicodedata
 
 from .models import CommandMatch, LoadedCommand
 
 PLACEHOLDER_RE = re.compile(r"\[([A-Za-z_][A-Za-z0-9_]*)\]")
+QUOTED_OR_UNQUOTED_VALUE_RE = r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|.+?'
+SEARCH_CACHE_SIZE = 128
 
 
 class CommandMatcher:
     def __init__(self, commands: list[LoadedCommand]) -> None:
         self._examples: list[ExampleMatcher] = []
+        self._search_cache: OrderedDict[tuple[str, int], tuple[CommandMatch, ...]] = OrderedDict()
         for command in commands:
             for example in command.definition.invocation_patterns:
                 self._examples.append(ExampleMatcher(command, example))
 
     def search(self, query: str, limit: int = 6) -> list[CommandMatch]:
-        query = query.strip()
-        if not query:
+        clean_query = query.strip()
+        if not clean_query:
             return []
+
+        cache_key = (clean_query, limit)
+        cached = self._search_cache.get(cache_key)
+        if cached is not None:
+            self._search_cache.move_to_end(cache_key)
+            return list(cached)
+
+        normalized_query = _normalize(clean_query)
 
         best_by_command: dict[str, CommandMatch] = {}
         for matcher in self._examples:
-            match = matcher.match(query)
+            match = matcher.match(clean_query, normalized_query)
             if match.score < 0.25:
                 continue
 
@@ -32,7 +44,12 @@ class CommandMatcher:
             if current is None or match.score > current.score:
                 best_by_command[key] = match
 
-        return sorted(best_by_command.values(), key=lambda item: item.score, reverse=True)[:limit]
+        result = tuple(sorted(best_by_command.values(), key=lambda item: item.score, reverse=True)[:limit])
+        self._search_cache[cache_key] = result
+        self._search_cache.move_to_end(cache_key)
+        if len(self._search_cache) > SEARCH_CACHE_SIZE:
+            self._search_cache.popitem(last=False)
+        return list(result)
 
 
 class ExampleMatcher:
@@ -44,18 +61,18 @@ class ExampleMatcher:
         self.prefix = example.split("[", 1)[0].strip()
         self.normalized_prefix = _normalize(self.prefix)
 
-    def match(self, query: str) -> CommandMatch:
-        direct = self.regex.fullmatch(query.strip())
+    def match(self, query: str, normalized_query: str | None = None) -> CommandMatch:
+        clean_query = query.strip()
+        direct = self.regex.fullmatch(clean_query)
         if direct:
             parameters = {key: _strip_quotes(value.strip()) for key, value in direct.groupdict().items()}
             return CommandMatch(self.command, 1.0, self.example, parameters)
 
-        normalized_query = _normalize(query)
+        normalized_query = _normalize(clean_query) if normalized_query is None else normalized_query
         if not normalized_query:
             return CommandMatch(self.command, 0.0, self.example, {})
 
-        command_part = normalized_query[: max(len(self.search_phrase) + 8, len(normalized_query))]
-        ratio = difflib.SequenceMatcher(None, self.search_phrase, command_part).ratio()
+        ratio = difflib.SequenceMatcher(None, self.search_phrase, normalized_query).ratio()
         score = ratio * 0.72
 
         if self.search_phrase.startswith(normalized_query):
@@ -94,7 +111,7 @@ def _template_to_regex(template: str) -> re.Pattern[str]:
     position = 0
     for match in PLACEHOLDER_RE.finditer(template):
         parts.append(_literal_to_regex(template[position : match.start()]))
-        parts.append(f"(?P<{match.group(1)}>.+?)")
+        parts.append(f"(?P<{match.group(1)}>{QUOTED_OR_UNQUOTED_VALUE_RE})")
         position = match.end()
     parts.append(_literal_to_regex(template[position:]))
     parts.append("\\s*$")

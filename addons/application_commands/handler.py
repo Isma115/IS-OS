@@ -3,7 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from command_palette.models import ParameterSuggestion
-from command_palette.platform_actions import close_application, open_application
+from command_palette.platform_actions import (
+    close_application,
+    is_application_path,
+    is_python_script_path,
+    open_application,
+)
 
 
 def execute(command_id, parameters, raw_text, context):
@@ -11,7 +16,7 @@ def execute(command_id, parameters, raw_text, context):
     if command_id == "open_application":
         resolved = _resolve_application(application, context)
         open_application(resolved)
-        if Path(resolved).is_file() and Path(resolved).suffix.lower() == ".py":
+        if is_python_script_path(resolved):
             return f"Fichero Python ejecutado: {resolved}"
         return f"Aplicacion abierta: {resolved}"
 
@@ -28,7 +33,7 @@ def suggest(command_id, parameters, raw_text, context):
     if command_id == "open_application":
         index = getattr(context, "application_index", None)
         query = parameters.get("aplicacion", "").strip()
-        if Path(query).expanduser().exists():
+        if Path(query).expanduser().exists() and not is_application_path(query):
             return []
         suggestions = _suggest_from_favorites(getattr(context, "favorite_paths", None), query)
         suggestions.extend(_suggest_from_index(index, query))
@@ -47,6 +52,11 @@ def suggest(command_id, parameters, raw_text, context):
 def _suggest_from_index(index, query: str):
     if index is None:
         return []
+    # Avoid loading/scanning the installed-application index for the first
+    # character typed in the palette.  The command matcher can still surface
+    # the command itself; application values become useful from two chars on.
+    if len(query.strip()) < 2:
+        return []
 
     return [
         ParameterSuggestion(
@@ -61,31 +71,37 @@ def _suggest_from_index(index, query: str):
 
 
 def _suggest_from_favorites(store, query: str):
-    if store is None or not query:
+    if store is None or len(query.strip()) < 2:
         return []
 
-    return [
-        ParameterSuggestion(
-            parameter="aplicacion",
-            value=match.path,
-            label=Path(match.path).name or match.path,
-            description=match.path,
-            score=match.score,
+    suggestions: list[ParameterSuggestion] = []
+    for match in store.match_referenced_paths(query, kind="file", limit=20, min_score=0.82):
+        if not is_python_script_path(match.path):
+            continue
+        suggestions.append(
+            ParameterSuggestion(
+                parameter="aplicacion",
+                value=match.path,
+                label=Path(match.path).name or match.path,
+                description=match.path,
+                score=match.score,
+            )
         )
-        for match in store.match_referenced_paths(query, limit=6, min_score=0.45)
-    ]
+    return suggestions[:6]
 
 
 def _resolve_application(application: str, context) -> str:
     path = Path(application).expanduser()
     if path.exists():
-        return str(path)
+        if not is_application_path(path):
+            raise ValueError(f"La ruta no es una aplicacion: {application}")
+        return str(path.resolve())
 
     store = getattr(context, "favorite_paths", None)
     if store is not None:
-        match = store.best_referenced_path(application, min_score=0.72)
-        if match is not None:
-            return match.path
+        match = store.best_referenced_path(application, kind="file", min_score=0.72)
+        if match is not None and is_python_script_path(match.path):
+            return str(Path(match.path).expanduser().resolve())
 
     index = getattr(context, "application_index", None)
     if index is None:

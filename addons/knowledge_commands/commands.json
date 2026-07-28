@@ -7,14 +7,10 @@
       "parameters": [],
       "examples": [
         "capturar imagen",
-        "capturar pantalla",
         "captura conocimiento",
         "añadir imagen conocimiento"
       ],
       "aliases": [
-        "guardar captura",
-        "crear captura",
-        "captura de pantalla",
         "registrar imagen",
         "añadir captura a conocimiento"
       ]

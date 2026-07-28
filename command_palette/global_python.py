@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from .models import CommandDefinition, ExecutionContext, Handler, LoadedCommand
+from .script_availability import ScriptAvailabilityError, ScriptAvailabilityStore
 
 
 SCRIPTS_ADDON_NAME = "global_python_scripts"
@@ -20,7 +21,10 @@ def python_scripts_addon_dir(addons_dir: Path) -> Path:
     return (addons_dir.expanduser().resolve() / SCRIPTS_ADDON_NAME).resolve()
 
 
-def load_global_python_commands(scripts_dir: Path | None) -> tuple[list[LoadedCommand], list[str]]:
+def load_global_python_commands(
+    scripts_dir: Path | None,
+    availability_store: ScriptAvailabilityStore | None = None,
+) -> tuple[list[LoadedCommand], list[str]]:
     if scripts_dir is None:
         return [], []
 
@@ -29,11 +33,20 @@ def load_global_python_commands(scripts_dir: Path | None) -> tuple[list[LoadedCo
         return [], [f"Scripts Python de IS-OS: no existe el addon {resolved_scripts}"]
 
     try:
-        scripts = discover_python_scripts(resolved_scripts)
-    except OSError as exc:
-        return [], [f"Scripts Python de IS-OS: no se pudieron leer los scripts: {exc}"]
+        if availability_store is None:
+            scripts = discover_python_scripts(resolved_scripts)
+            configuration_errors: list[str] = []
+        else:
+            scripts, configuration_errors = configured_python_scripts(resolved_scripts, availability_store)
+    except (OSError, ScriptAvailabilityError) as exc:
+        return [], [f"Scripts Python de IS-OS: no se pudo cargar la configuración: {exc}"]
 
     if not scripts:
+        # An empty active profile is a valid choice: it means that no Python
+        # commands should be exposed.  The legacy path (without a store) keeps
+        # its old diagnostic for projects that call this API directly.
+        if availability_store is not None:
+            return [], configuration_errors
         return [], [f"Scripts Python de IS-OS: no hay herramientas .py en {resolved_scripts}"]
 
     labels = {script: humanize_name(script.stem) for script in scripts}
@@ -70,7 +83,7 @@ def load_global_python_commands(scripts_dir: Path | None) -> tuple[list[LoadedCo
             )
         )
 
-    return commands, []
+    return commands, configuration_errors
 
 
 def discover_python_scripts(scripts_dir: Path) -> list[Path]:
@@ -100,6 +113,39 @@ def discover_python_scripts(scripts_dir: Path) -> list[Path]:
     )
 
 
+def configured_python_scripts(
+    scripts_dir: Path,
+    availability_store: ScriptAvailabilityStore,
+) -> tuple[list[Path], list[str]]:
+    """Resolve only the paths enabled in the active profile.
+
+    This function intentionally does not call ``rglob``.  At application
+    startup the configuration is the index of scripts, so the filesystem is
+    touched once per enabled entry instead of being recursively enumerated.
+    The complete discovery remains available to the editor on demand.
+    """
+    resolved_scripts = scripts_dir.expanduser().resolve()
+    scripts: list[Path] = []
+    errors: list[str] = []
+    for relative_value in availability_store.enabled_scripts():
+        relative_path = Path(relative_value)
+        candidate = (resolved_scripts / relative_path).resolve()
+        try:
+            candidate.relative_to(resolved_scripts)
+        except ValueError:
+            errors.append(f"Ruta de script fuera del addon: {relative_value}")
+            continue
+        if not candidate.is_file() or candidate.suffix.casefold() != ".py":
+            errors.append(f"Script configurado no encontrado: {relative_value}")
+            continue
+        if len(relative_path.parts) < 2 or candidate.name == "__init__.py" or "__pycache__" in relative_path.parts:
+            continue
+        scripts.append(candidate)
+
+    scripts.sort(key=lambda path: path.relative_to(resolved_scripts).as_posix().casefold())
+    return scripts, errors
+
+
 def humanize_name(value: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[_-]+", " ", value)).strip()
 
@@ -110,10 +156,12 @@ def launch_python_script(
     app_root: Path,
     *,
     python_executable: str | Path | None = None,
+    resource_root: str | Path | None = None,
 ) -> subprocess.Popen[bytes]:
     resolved_script = script.expanduser().resolve()
     resolved_scripts = scripts_root.expanduser().resolve()
     resolved_app = app_root.expanduser().resolve()
+    resolved_resources = (Path(resource_root).expanduser() if resource_root else resolved_scripts.parents[1]).resolve()
     if not resolved_script.is_file() or resolved_script.suffix.lower() != ".py":
         raise FileNotFoundError(f"No existe el script Python: {resolved_script}")
     try:
@@ -123,14 +171,12 @@ def launch_python_script(
     if len(relative_path.parts) < 2:
         raise ValueError(f"El archivo no es una herramienta ejecutable del addon: {resolved_script}")
 
-    runner = (resolved_app / "command_palette" / "global_python_runner.py").resolve()
+    runner = (resolved_resources / "command_palette" / "global_python_runner.py").resolve()
     if not runner.is_file():
         raise FileNotFoundError(f"No existe el lanzador de scripts Python: {runner}")
 
     interpreter = resolve_python_executable(resolved_app, python_executable)
-    command = [
-        str(interpreter),
-        str(runner),
+    runner_arguments = [
         "--app-root",
         str(resolved_app),
         "--scripts-root",
@@ -138,6 +184,10 @@ def launch_python_script(
         "--script",
         str(resolved_script),
     ]
+    if getattr(sys, "frozen", False) and interpreter == Path(sys.executable).absolute():
+        command = [str(interpreter), "--is-os-python-runner", *runner_arguments]
+    else:
+        command = [str(interpreter), str(runner), *runner_arguments]
     if os.name == "nt":
         creation_flag = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         return subprocess.Popen(command, cwd=str(resolved_app), creationflags=creation_flag)
@@ -188,7 +238,15 @@ def _script_handler(script: Path, scripts_root: Path, command_title: str) -> Han
         _raw_text: str,
         context: ExecutionContext,
     ) -> str:
-        launch_python_script(script, scripts_root, context.app_root)
+        if context.resource_root is None:
+            launch_python_script(script, scripts_root, context.app_root)
+        else:
+            launch_python_script(
+                script,
+                scripts_root,
+                context.app_root,
+                resource_root=context.resource_root,
+            )
         return f"Ventana abierta: {command_title}"
 
     return execute

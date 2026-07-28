@@ -25,15 +25,19 @@ def open_path(path: str | Path) -> None:
 
 def open_application(application: str) -> None:
     app = application.strip()
+    if not app:
+        raise ValueError("Debes indicar una aplicacion.")
+
     maybe_path = Path(app).expanduser()
+    system = platform.system()
     if maybe_path.exists():
-        if maybe_path.is_file() and maybe_path.suffix.lower() == ".py":
+        if is_python_script_path(maybe_path):
             run_python_file(maybe_path)
             return
+        if not is_application_path(maybe_path):
+            raise ValueError(f"La ruta no es una aplicacion: {application}")
         open_path(maybe_path)
         return
-
-    system = platform.system()
 
     if system == "Darwin":
         subprocess.Popen(["open", "-a", app])
@@ -46,10 +50,31 @@ def open_application(application: str) -> None:
     subprocess.Popen([app])
 
 
+def is_application_path(path: str | Path) -> bool:
+    """Return whether an existing path represents a launchable application."""
+    candidate = Path(path).expanduser()
+    if not candidate.exists():
+        return False
+    if is_python_script_path(candidate):
+        return True
+
+    system = platform.system()
+    if system == "Darwin":
+        return candidate.is_dir() and candidate.suffix.lower() == ".app"
+    if system == "Windows":
+        return candidate.is_file() and candidate.suffix.lower() in {".exe", ".com", ".bat", ".cmd"}
+    return candidate.is_file() and os.access(candidate, os.X_OK)
+
+
+def is_python_script_path(path: str | Path) -> bool:
+    candidate = Path(path).expanduser()
+    return candidate.is_file() and candidate.suffix.lower() == ".py"
+
+
 def run_python_file(path: str | Path) -> None:
     """Execute a Python file with the interpreter running this application."""
     script = Path(path).expanduser().resolve()
-    if not script.is_file() or script.suffix.lower() != ".py":
+    if not is_python_script_path(script):
         raise ValueError(f"No es un fichero Python: {path}")
     subprocess.Popen([sys.executable, str(script)], cwd=str(script.parent))
 

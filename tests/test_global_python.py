@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from command_palette.addon_loader import load_addons
 from command_palette.global_python import (
+    configured_python_scripts,
     discover_python_scripts,
     launch_python_script,
     load_global_python_commands,
@@ -23,6 +24,7 @@ from command_palette.global_python_runner import (
 )
 from command_palette.matcher import CommandMatcher
 from command_palette.models import ExecutionContext
+from command_palette.script_availability import ScriptAvailabilityStore
 
 
 APP_ROOT = Path(__file__).resolve().parents[1]
@@ -87,6 +89,36 @@ class GlobalPythonCommandsTest(unittest.TestCase):
                 {"Python excel auditar", "Python reportes auditar"},
             )
             self.assertEqual(len({command.definition.full_id for command in commands}), 2)
+
+    def test_active_profile_loads_only_enabled_scripts_without_discovering_tree(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            _app_root, scripts_root = self._project(tmpdir)
+            category = scripts_root / "declaraciones"
+            category.mkdir()
+            enabled = category / "activo.py"
+            disabled = category / "desactivado.py"
+            enabled.write_text("", encoding="utf-8")
+            disabled.write_text("", encoding="utf-8")
+            store = ScriptAvailabilityStore(Path(tmpdir) / "data" / "script_availability.json")
+            store.save_profile(
+                "principal",
+                {
+                    "declaraciones/activo.py": True,
+                    "declaraciones/desactivado.py": False,
+                },
+                activate=True,
+            )
+
+            with patch("command_palette.global_python.discover_python_scripts") as discover:
+                commands, errors = load_global_python_commands(scripts_root, store)
+
+            discover.assert_not_called()
+            self.assertEqual(errors, [])
+            self.assertEqual([command.definition.title for command in commands], ["Python activo"])
+            self.assertEqual(
+                configured_python_scripts(scripts_root, store),
+                ([enabled.resolve()], []),
+            )
 
     def test_command_handler_starts_the_local_runner(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -212,14 +244,14 @@ parser.add_argument("--optional", nargs="?")
 
 
 class BundledScriptsTest(unittest.TestCase):
-    def test_all_54_scripts_are_bundled_and_load_as_commands(self):
+    def test_all_58_scripts_are_bundled_and_load_as_commands(self):
         scripts = discover_python_scripts(REAL_SCRIPTS_ROOT)
         commands, errors = load_global_python_commands(REAL_SCRIPTS_ROOT)
 
         self.assertEqual(errors, [])
-        self.assertEqual(len(scripts), 54)
-        self.assertEqual(len(commands), 54)
-        self.assertEqual(len({command.definition.full_id for command in commands}), 54)
+        self.assertEqual(len(scripts), 58)
+        self.assertEqual(len(commands), 58)
+        self.assertEqual(len({command.definition.full_id for command in commands}), 58)
         self.assertTrue(all(command.definition.examples[0].startswith("Python ") for command in commands))
         self.assertTrue(all(str(script).startswith(str(APP_ROOT)) for script in scripts))
         match = CommandMatcher(commands).search("Python importar declaraciones", limit=1)[0]
@@ -239,7 +271,7 @@ class BundledScriptsTest(unittest.TestCase):
     def test_regular_addon_loader_accepts_scripts_container(self):
         commands, errors = load_addons(APP_ROOT / "addons")
         self.assertEqual(errors, [])
-        self.assertEqual(len(commands), 28)
+        self.assertEqual(len(commands), 33)
 
 
 if __name__ == "__main__":

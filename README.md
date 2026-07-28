@@ -1,6 +1,6 @@
 # Floating Command Palette
 
-Aplicacion Python que escucha el teclado de forma global y muestra una ventana flotante al pulsar `Mayús derecha` dos veces seguidas.
+Aplicacion Python que escucha el teclado de forma global y muestra una ventana flotante al pulsar `Mayús derecha`.
 
 ## Instalacion
 
@@ -13,7 +13,7 @@ python main.py
 
 ## Motor de busqueda
 
-Los recorridos de directorios para descubrir addons, aplicaciones y archivos dentro de rutas preferidas los realiza un worker persistente escrito en Rust. La app intenta compilarlo automaticamente con `cargo` la primera vez que lo necesita:
+Los recorridos de aplicaciones y archivos dentro de rutas preferidas los realiza un worker persistente escrito en Rust. La detección de addons es una lectura local y superficial para que el arranque no compile ni lance el worker antes de necesitar una búsqueda de archivos o aplicaciones. La app intenta compilarlo automaticamente con `cargo` la primera vez que lo necesita:
 
 ```bash
 cargo build --manifest-path search_worker/Cargo.toml --release
@@ -25,13 +25,13 @@ En macOS la aplicacion solicita automaticamente el permiso de accesibilidad al a
 
 En macOS el atajo global usa Quartz y solo escucha cambios de teclas modificadoras, para evitar fallos nativos al pulsar teclas especiales. En otros sistemas se usa `pynput`.
 
-El comando `Abrir aplicacion [aplicacion]` consulta las aplicaciones instaladas en macOS y muestra sugerencias mientras escribes. Al seleccionar una sugerencia se inserta la ruta exacta de la `.app`, por lo que tambien funciona con nombres incompletos como `saf` o `visual studio`.
+El comando `Abrir aplicacion [aplicacion]` consulta las aplicaciones instaladas en macOS y muestra sugerencias mientras escribes. Al seleccionar una sugerencia se inserta la ruta exacta de la `.app`, por lo que tambien funciona con nombres incompletos como `saf` o `visual studio`. No abre directorios ni ficheros generales; los scripts `.py` son la excepción y se ejecutan con el intérprete actual.
 
 El comando `Cerrar aplicacion [aplicacion]` hace lo contrario, pero solo sugiere aplicaciones que se estan ejecutando en ese momento.
 
 ## Uso
 
-Pulsa `Mayús derecha` dos veces seguidas para abrir la paleta. Escribe un comando y espera medio segundo: apareceran sugerencias basadas en el dataset de ejemplos de cada addon.
+Pulsa `Mayús derecha` una vez para mostrar IS-OS si está oculta u ocultarla si ya está visible. Escribe un comando y espera medio segundo: apareceran sugerencias basadas en el dataset de ejemplos de cada addon.
 
 Comandos iniciales:
 
@@ -40,6 +40,10 @@ Comandos iniciales:
 - `Abrir aplicacion [aplicacion]`
 - `Cerrar aplicacion [aplicacion]`
 - `Abrir directorio [directorio]`
+- `Ver tamaños [directorio]`
+- `Convertir [archivo] de [formato_origen] a [formato_destino]`
+- `Comprimir [formato] [archivo]`
+- `Descomprimir archivo [archivo]`
 - `Abrir archivo [archivo]`
 - `Bloquear pantalla`
 - `Vaciar papelera`
@@ -57,14 +61,35 @@ Comandos iniciales:
 - `Añadir ruta preferida [ruta] como [alias]`
 - `Eliminar ruta preferida [alias]`
 - `Listar rutas preferidas`
+- `Scripts disponibles` (abre el gestor de configuraciones de scripts Python)
 - `venauto` (abre el editor de automatismos)
 - `auto [automatismo]` (ejecuta un automatismo guardado)
 - `Capturar imagen` (selecciona una zona de pantalla y la añade a la base de conocimiento)
 - `Diagnostico ejecucion` (abre un monitor simplificado de CPU, RAM, GPU y procesos)
 - `Python importar declaraciones` (abre el script integrado en IS-OS)
 - `Python muestra bbdd ia` (exporta estructura y muestras MySQL para analizarlas con una IA)
+- `Python capturar pantalla` (captura un área de pantalla y la guarda como PNG en una carpeta normal)
+- `Python generar contraseñas seguras` (crea contraseñas locales configurables con aleatoriedad criptográfica)
+- `Python limpiar temporales` (muestra cachés, temporales y archivos antiguos antes de eliminarlos)
+- `Python visor de archivos` (explora carpetas y busca archivos por nombre de forma simplificada)
 
-Pulsa `Enter` para ejecutar la mejor sugerencia. El boton `-` minimiza la ventana flotante.
+Pulsa `Enter` para ejecutar la mejor sugerencia. Las sugerencias de archivos y aplicaciones se calculan en segundo plano para que la escritura no se bloquee; si sigues escribiendo, se descartan los resultados anteriores. Las flechas `↑` y `↓` ocultan la barra de sugerencias y recorren los comandos ejecutados anteriormente; `↓` vuelve a restaurar el texto pendiente. El boton `-` minimiza la ventana flotante.
+
+`Ver tamaños [directorio]` abre una ventana con un árbol expandido de todos los ficheros y carpetas, su tamaño legible, bytes exactos, total del directorio y avisos de lectura. El recuento se ejecuta en segundo plano; desde la ventana puedes actualizarlo, copiar el informe o abrir el directorio.
+
+`Descomprimir archivo [archivo]` admite ZIP, TAR, GZ, BZ2, XZ y RAR. Los contenedores se extraen en una carpeta nueva junto al archivo original; los formatos de flujo (`.gz`, `.bz2`, `.xz`) generan el fichero descomprimido junto al original. RAR requiere la dependencia `rarfile` y un motor compatible (`bsdtar`, `unar`, `unrar` o 7-Zip).
+
+`Comprimir [formato] [archivo]` crea un ZIP o RAR junto al origen. También puedes escribir solo `comprimir zip` o `comprimir rar` para seleccionar el archivo desde un diálogo. ZIP usa la librería estándar; para crear RAR necesitas tener instalado `rar` o WinRAR.
+
+`Convertir [archivo] de [formato_origen] a [formato_destino]` crea una copia con el sufijo `_convertido` junto al original, sin sobrescribirlo. Por ejemplo: `convertir foto.png de png a webp`. Admite conversiones de imágenes (`PNG`, `JPG`, `WEBP`, `BMP`, `GIF`, `TIFF`, `ICO` y PDF desde imagen), texto y tablas (`TXT`, `MD`, `HTML`, `CSV`, `TSV`, `JSON`, `XLSX`). Si están instalados, usa LibreOffice para documentos y FFmpeg para audio/vídeo. El formato de origen debe coincidir con la extensión o puede indicarse como `auto`.
+
+`Python limpiar temporales` analiza cachés de usuario, el directorio temporal actual y los archivos antiguos de una carpeta que elijas (por defecto, Descargas si existe). La herramienta solo muestra una vista previa durante el análisis. Para borrar algo debes seleccionarlo y confirmar la eliminación; no sigue enlaces simbólicos ni permite eliminar fuera de las ubicaciones analizadas.
+
+`Python generar contraseñas seguras` permite elegir longitud, cantidad y tipos de caracteres. Usa el módulo criptográfico `secrets`, puede evitar caracteres ambiguos y permite copiar una o todas las contraseñas al portapapeles. Las contraseñas no se guardan ni se envían.
+
+`Python capturar pantalla` permite elegir una carpeta y un nombre, ocultar la herramienta, arrastrar el área que quieres guardar y crear un PNG normal. No añade la imagen a la base de conocimiento; pulsa `Esc` durante la selección para cancelar.
+
+`Python visor de archivos` abre un explorador sencillo en tu carpeta de usuario. Puedes elegir otra ubicación, entrar en carpetas con doble clic, abrir archivos con la aplicación predeterminada, copiar rutas y buscar por nombre. La búsqueda en subcarpetas es opcional, no sigue enlaces simbólicos y muestra los resultados progresivamente.
 
 ## Automatismos
 
@@ -87,9 +112,9 @@ El ejemplo espera dos segundos y lanza el comando interno `Buscar Google` con la
 
 ## Capturas para la base de conocimiento
 
-Ejecuta `capturar imagen` o `capturar pantalla`. IS-OS se oculta y aparece una capa translúcida: arrastra con el ratón sobre el área que quieras guardar; `Esc` cancela. Después indica un nombre para la imagen. El PNG queda en `data/knowledge_base/images/` y su nombre, archivo, fecha y región se registran en `data/knowledge_base/images.json`.
+Ejecuta `capturar imagen`. IS-OS se oculta y aparece una capa translúcida: arrastra con el ratón sobre el área que quieras guardar; `Esc` cancela. Después indica un nombre para la imagen. El PNG queda en `data/knowledge_base/images/` y su nombre, archivo, fecha y región se registran en `data/knowledge_base/images.json`.
 
-En macOS, concede permiso de **Grabación de pantalla** a la aplicación que inicia IS-OS (normalmente Terminal) en Ajustes del Sistema > Privacidad y seguridad si el sistema lo solicita.
+En macOS, concede permiso de **Grabación de pantalla** a la aplicación que inicia IS-OS (normalmente Terminal) en Ajustes del Sistema > Privacidad y seguridad si el sistema lo solicita. Este permiso también es necesario para `Python capturar pantalla`.
 
 ## Click en imagen dentro de automatismos
 
@@ -219,6 +244,12 @@ Los scripts usan el mismo entorno virtual que IS-OS. Si existe un `.env` en la r
 IS_OS_PYTHON_SCRIPTS_EXECUTABLE=/ruta/al/python
 ```
 
-La herramienta `Python muestra bbdd ia` solicita host, puerto, usuario, contraseña y un certificado CA/PEM opcional. Al conectar muestra todas las bases, tablas y vistas visibles en un árbol de casillas, seleccionadas inicialmente. `Imprimir Muestra` crea `muestras_bbdd.txt` en `~/Documents` o en la carpeta elegida, con `SHOW CREATE`, columnas, claves, foreign keys, triggers, procedimientos/funciones y hasta 20 filas variadas por tabla; también copia al portapapeles el mensaje escrito para la IA. Sus ajustes locales se guardan en `data/python_scripts.json`, excluido de Git y con permisos restringidos al usuario.
+La herramienta `Python muestra bbdd ia` separa la ventana en dos vistas: una para introducir host, puerto, usuario, contraseña y certificado CA/PEM opcional, y otra para seleccionar bases/tablas y generar la muestra. Al conectar muestra todas las bases, tablas y vistas visibles en un árbol de casillas, seleccionadas inicialmente. `Imprimir Muestra` crea `muestras_bbdd.txt` en `~/Documents` o en la carpeta elegida, con `SHOW CREATE`, columnas, claves, foreign keys, triggers, procedimientos/funciones y hasta 20 filas variadas por tabla; también copia al portapapeles el mensaje escrito para la IA. Sus ajustes locales se guardan en `data/python_scripts.json`, excluido de Git y con permisos restringidos al usuario.
+
+### Configuraciones de scripts disponibles
+
+`Scripts disponibles` (también accesible desde el botón `Scripts` de la paleta) abre una ventana donde puedes crear, cargar, editar, guardar, eliminar y activar configuraciones. Cada configuración contiene un checkbox por script y permite filtrar por categoría o nombre.
+
+La configuración activa se guarda en `data/script_availability.json`. Durante el arranque IS-OS lee únicamente las rutas marcadas como activas; no hace un recorrido recursivo de todos los `.py`. Los scripts nuevos aparecen en la ventana de configuración desactivados hasta que los habilites. Los cambios de la configuración activa se aplican en la paleta inmediatamente después de guardar o activar.
 # IS-OS
 # IS-OS

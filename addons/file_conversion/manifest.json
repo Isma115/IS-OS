@@ -1,0 +1,6 @@
+{
+  "id": "file_conversion",
+  "name": "Conversión de archivos",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}

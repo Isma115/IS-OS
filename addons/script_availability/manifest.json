@@ -1,0 +1,6 @@
+{
+  "id": "script_availability",
+  "name": "Configuración de scripts disponibles",
+  "version": "1.0.0",
+  "handler": "handler.py"
+}

@@ -3,17 +3,13 @@ from __future__ import annotations
 import ctypes
 import platform
 import threading
-import time
 from collections.abc import Callable
 
 
-class GlobalRightShiftDoubleListener:
-    def __init__(self, on_trigger: Callable[[], None], interval_seconds: float = 0.85) -> None:
+class GlobalRightShiftListener:
+    def __init__(self, on_trigger: Callable[[], None]) -> None:
         self._on_trigger = on_trigger
-        self._interval_seconds = interval_seconds
         self._listener = None
-        self._count = 0
-        self._last_shift_at = 0.0
 
     def start(self) -> str | None:
         if platform.system() == "Darwin":
@@ -40,10 +36,6 @@ class GlobalRightShiftDoubleListener:
         def on_press(key) -> None:
             if key in shift_keys:
                 self._record_shift_press()
-                return
-
-            self._count = 0
-            self._last_shift_at = 0.0
 
         try:
             self._listener = keyboard.Listener(on_press=on_press)
@@ -56,7 +48,7 @@ class GlobalRightShiftDoubleListener:
 
     def _start_macos_quartz(self) -> str | None:
         try:
-            self._listener = _MacQuartzRightShiftListener(self._record_shift_press, self._reset_sequence)
+            self._listener = _MacQuartzRightShiftListener(self._record_shift_press)
             self._listener.start()
             return None
         except ImportError:
@@ -67,29 +59,14 @@ class GlobalRightShiftDoubleListener:
             return f"No se pudo iniciar el listener global de macOS: {exc}"
 
     def _record_shift_press(self) -> None:
-        now = time.monotonic()
-        if now - self._last_shift_at <= self._interval_seconds:
-            self._count += 1
-        else:
-            self._count = 1
-        self._last_shift_at = now
-
-        if self._count >= 2:
-            self._count = 0
-            self._last_shift_at = 0.0
-            self._on_trigger()
-
-    def _reset_sequence(self) -> None:
-        self._count = 0
-        self._last_shift_at = 0.0
+        self._on_trigger()
 
 
 class _MacQuartzRightShiftListener:
     RIGHT_SHIFT_KEYCODES = {60}
 
-    def __init__(self, on_shift_press: Callable[[], None], on_non_shift_modifier: Callable[[], None]) -> None:
+    def __init__(self, on_shift_press: Callable[[], None]) -> None:
         self._on_shift_press = on_shift_press
-        self._on_non_shift_modifier = on_non_shift_modifier
         self._thread: threading.Thread | None = None
         self._run_loop = None
         self._tap = None
@@ -167,7 +144,6 @@ class _MacQuartzRightShiftListener:
             self._right_shift_pressed = shift_down
             return event
 
-        self._on_non_shift_modifier()
         return event
 
 

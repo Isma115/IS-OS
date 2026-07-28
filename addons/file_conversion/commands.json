@@ -1,0 +1,25 @@
+{
+  "commands": [
+    {
+      "id": "convert_file",
+      "title": "Convertir archivo",
+      "description": "Convierte un archivo al formato objetivo y crea una copia junto al original. Admite imágenes, texto, tablas y, con motores instalados, documentos y multimedia.",
+      "parameters": [
+        {"name": "archivo", "label": "archivo", "required": true, "type": "file"},
+        {"name": "formato_origen", "label": "formato de origen", "required": true, "type": "text"},
+        {"name": "formato_destino", "label": "formato de destino", "required": true, "type": "text"}
+      ],
+      "examples": [
+        "convertir [archivo] de [formato_origen] a [formato_destino]",
+        "convertir archivo [archivo] de [formato_origen] a [formato_destino]"
+      ],
+      "aliases": [
+        "convierte [archivo] de [formato_origen] a [formato_destino]",
+        "transformar [archivo] de [formato_origen] a [formato_destino]",
+        "transforma [archivo] de [formato_origen] a [formato_destino]",
+        "pasar [archivo] de [formato_origen] a [formato_destino]",
+        "convertir fichero [archivo] de [formato_origen] a [formato_destino]"
+      ]
+    }
+  ]
+}
